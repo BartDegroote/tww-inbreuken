@@ -39,7 +39,7 @@ async function voerTestUit() {
     straatEnNummer: "Teststraat 12",
     postcode: "9000",
     plaats: "Gent",
-    kboNummer: "0123.456.789",
+    kboNummer: "0123456789",
     flow: "02/2026/1234",
     rapportDatum: "26/08/2026",
     vaststellingsDatum: "25/08/2026",
@@ -80,6 +80,7 @@ async function voerTestUit() {
     .async("string");
   const footerXml = await resultaatZip.file("word/footer1.xml")!.async("string");
   const zichtbareDocumentTekst = documentXml.replace(/<[^>]+>/g, "");
+  assert.ok(zichtbareDocumentTekst.includes("0123.456.789"), "Het KBO-nummer moet met punten worden geëxporteerd.");
 
   assert.equal(
     (documentXml.match(/02\/2026\/1234/g) ?? []).length,

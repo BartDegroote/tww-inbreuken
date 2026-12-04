@@ -52,8 +52,9 @@ const start: AfstappingPdfGegevens = {
     werkgeverGeinformeerd: true,
     ondernemingen: [{
       id: "org-1", naam: "Voorbeeldonderneming", kbo: "0123.456.749", contactgegevens: "",
-      werkgeverSlachtoffer: true, andereHoedanigheid: "AANNEMER",
+      werkgeverSlachtoffer: true, andereInspectiedienst: false, andereHoedanigheid: "AANNEMER",
     }],
+    ontvangenDocumenten: [],
   },
   personen: [{ id: "persoon-1", aanspreking: "HEER", naam: "", voornaam: "Rik", achternaam: "Van Test", functie: "productiemanager", ondernemingId: "org-1" }],
   opmerkingen: [{ id: "opm-1", tekst: "Dit verslag bevat alleen voorbeeldgegevens." }],
@@ -130,6 +131,20 @@ if (voorbeeldPad) {
       "De tekst hieronder blijft volledig leesbaar, ook met meerdere zinnen onder de foto.",
     ].join("\n"),
   };
-  const bytes = await maakAfstappingPdfBuffer(hoofding, bron, { ...start, fotos: [foto(1), foto(2), langeFoto, foto(4)] });
+  const bytes = await maakAfstappingPdfBuffer(hoofding, bron, {
+    ...start,
+    aanvulling: {
+      ...start.aanvulling,
+      ondernemingen: [
+        ...start.aanvulling.ondernemingen.map((onderneming) => ({ ...onderneming, kbo: "0123456749" })),
+        { id: "politie", naam: "Politie", kbo: "", contactgegevens: "", werkgeverSlachtoffer: false, andereInspectiedienst: true, andereHoedanigheid: "" },
+      ],
+      ontvangenDocumenten: [
+        { id: "document-1", naam: "Keuringsverslag", ondernemingId: "org-1" },
+        { id: "document-2", naam: "Schets van de ongevalslocatie", ondernemingId: "politie" },
+      ],
+    },
+    fotos: [foto(1), foto(2), langeFoto, foto(4)],
+  });
   await writeFile(voorbeeldPad, bytes);
 }

@@ -14,6 +14,7 @@ export type AfstappingOnderneming = {
   kbo: string;
   contactgegevens: string;
   werkgeverSlachtoffer: boolean;
+  andereInspectiedienst: boolean;
   andereHoedanigheid: AndereHoedanigheid;
 };
 
@@ -25,22 +26,19 @@ export function leesAfstappingOndernemingen(waarde: unknown): AfstappingOndernem
   if (!Array.isArray(waarde)) return [];
   return waarde.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
-    const { id, naam, zetelAdres, kbo, contactgegevens, werkgeverSlachtoffer, andereHoedanigheid } = item;
+    const { id, naam, zetelAdres, kbo, contactgegevens, werkgeverSlachtoffer, andereHoedanigheid, andereInspectiedienst } = item;
     if (
       typeof id !== "string" || typeof naam !== "string" ||
       typeof kbo !== "string" || typeof contactgegevens !== "string" ||
-      typeof werkgeverSlachtoffer !== "boolean" || !isAndereHoedanigheid(andereHoedanigheid)
+      typeof werkgeverSlachtoffer !== "boolean" || !isAndereHoedanigheid(andereHoedanigheid) ||
+      (andereInspectiedienst !== undefined && typeof andereInspectiedienst !== "boolean")
     ) return [];
     return [{
       id, naam, kbo, contactgegevens, werkgeverSlachtoffer, andereHoedanigheid,
+      andereInspectiedienst: andereInspectiedienst === true,
       ...(typeof zetelAdres === "string" && { zetelAdres }),
     }];
   });
-}
-
-export function formatteerAfstappingKbo(waarde: string): string {
-  const cijfers = waarde.replace(/[^0-9]/g, "");
-  return [cijfers.slice(0, 4), cijfers.slice(4, 7), cijfers.slice(7)].filter(Boolean).join(".");
 }
 
 function normaliseerKbo(waarde: string): string | null {
@@ -61,18 +59,20 @@ export function valideerAfstappingOndernemingen(waarde: unknown): { onderneminge
   for (const [index, item] of gelezen.entries()) {
     const naam = item.naam.trim();
     const contactgegevens = item.contactgegevens.trim();
-    if (!naam && !item.kbo.trim() && !contactgegevens && !item.werkgeverSlachtoffer && !item.andereHoedanigheid) continue;
+    if (!naam && !item.kbo.trim() && !contactgegevens && !item.werkgeverSlachtoffer && !item.andereHoedanigheid && !item.andereInspectiedienst) continue;
 
     const prefix = naam ? `Onderneming ${index + 1} (${naam})` : `Onderneming ${index + 1}`;
-    const kbo = normaliseerKbo(item.kbo.trim());
-    if (!naam || !kbo) return { fout: `${prefix}: vul een naam en een geldig KBO-nummer in.` };
-    if (!item.werkgeverSlachtoffer && !item.andereHoedanigheid) return { fout: `${prefix}: kies minstens één hoedanigheid.` };
+    const ingevuldKbo = item.kbo.trim();
+    const kbo = ingevuldKbo ? normaliseerKbo(ingevuldKbo) : "";
+    if (!naam) return { fout: `${prefix}: vul een naam in.` };
+    if (kbo === null || (!kbo && !item.andereInspectiedienst)) return { fout: `${prefix}: vul een geldig KBO-nummer in.` };
+    if (!item.werkgeverSlachtoffer && !item.andereHoedanigheid && !item.andereInspectiedienst) return { fout: `${prefix}: kies minstens één hoedanigheid.` };
     if (!/^[a-zA-Z0-9_-]{1,100}$/.test(item.id) || ids.has(item.id) || naam.length > 200 || (item.zetelAdres?.length ?? 0) > 300 || contactgegevens.length > 1000) {
       return { fout: `${prefix}: controleer de ingevoerde gegevens.` };
     }
-    if (nummers.has(kbo)) return { fout: `${prefix}: dit KBO-nummer is al toegevoegd. Duid beide hoedanigheden bij dezelfde onderneming aan.` };
+    if (kbo && nummers.has(kbo)) return { fout: `${prefix}: dit KBO-nummer is al toegevoegd. Duid beide hoedanigheden bij dezelfde onderneming aan.` };
     ids.add(item.id);
-    nummers.add(kbo);
+    if (kbo) nummers.add(kbo);
     ondernemingen.push({ ...item, naam, contactgegevens, kbo });
   }
   return { ondernemingen };

@@ -3,8 +3,9 @@ import { LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPa
 import type { AfstappingAanvulling, AfstappingOpmerking, Slachtoffergegevens } from "@/app/afstapping/actions";
 import { ARBEIDSMIDDEL_FOTOS, type AfstappingFotoCategorie, type FotoMarkering, type FotoPijl } from "@/lib/afstapping-fotos";
 import { OMGEVINGSFACTOREN } from "@/lib/afstapping-omgeving";
-import { ANDERE_HOEDANIGHEDEN, formatteerAfstappingKbo } from "@/lib/afstapping-ondernemingen";
+import { ANDERE_HOEDANIGHEDEN } from "@/lib/afstapping-ondernemingen";
 import { formatteerNaamVoorAfstappingExport, type AfstappingPersoon } from "@/lib/afstapping-personen";
+import { formatteerKboNummer } from "@/lib/kbo-nummer";
 import { haalIngebedLettertypeOp } from "@/lib/roken-pdf-export";
 
 export const AFSTAPPING_PRODUCTNUMMER = "516";
@@ -236,9 +237,13 @@ export async function maakAfstappingPdfBuffer(
     for (const onderneming of ondernemingen) {
       ruimte(45);
       tekst(onderneming.naam, { font: vet, marge: 1 });
-      veld("KBO", formatteerAfstappingKbo(onderneming.kbo));
+      veld("KBO", formatteerKboNummer(onderneming.kbo));
       const andere = ANDERE_HOEDANIGHEDEN.find(([code]) => code === onderneming.andereHoedanigheid)?.[1];
-      veld("Hoedanigheid", [onderneming.werkgeverSlachtoffer ? "Werkgever slachtoffer" : "", andere].filter(Boolean).join(" / "));
+      veld("Hoedanigheid", [
+        onderneming.werkgeverSlachtoffer ? "Werkgever slachtoffer" : "",
+        onderneming.andereInspectiedienst ? "Andere inspectiedienst" : "",
+        andere,
+      ].filter(Boolean).join(" / "));
       veld("Contact", onderneming.contactgegevens);
       cursor -= 6;
     }
@@ -275,6 +280,18 @@ export async function maakAfstappingPdfBuffer(
   }
 
   const opmerkingen = gegevens.opmerkingen.filter(({ tekst }) => tekst.trim());
+  const ondernemingsnamen = new Map(ondernemingen.map(({ id, naam }) => [id, naam.trim()]));
+  const ontvangenDocumenten = aanvulling.ontvangenDocumenten.flatMap(({ naam, ondernemingId }) => {
+    const afzender = ondernemingsnamen.get(ondernemingId);
+    return naam.trim() && afzender ? [{ naam: naam.trim(), afzender }] : [];
+  });
+  if (ontvangenDocumenten.length) {
+    onderdeel("Ontvangen documenten");
+    for (const { naam, afzender } of ontvangenDocumenten) {
+      tekst(`${naam} - ontvangen van ${afzender}`);
+    }
+  }
+
   if (opmerkingen.length) {
     onderdeel("Andere opmerkingen");
     opmerkingen.forEach((opmerking, index) => tekst(`${index + 1}. ${opmerking.tekst.trim()}`));

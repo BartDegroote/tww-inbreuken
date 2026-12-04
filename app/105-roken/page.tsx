@@ -7,6 +7,7 @@ import {
   BELGISCHE_POSTPLAATSEN,
   type BelgischePostplaats,
 } from "@/lib/belgische-postplaatsen";
+import { formatteerKboNummer } from "@/lib/kbo-nummer";
 import {
   MAX_FLOW_VOLGNUMMER_TEKENS,
   MAX_PDF_LOCATIE_BREEDTESCORE,
@@ -39,17 +40,6 @@ const INVOERKLASSE =
 function alleenCijfers(waarde: string, maximum?: number): string {
   const cijfers = waarde.replace(/\D/g, "");
   return maximum ? cijfers.slice(0, maximum) : cijfers;
-}
-
-function formatteerKboInvoer(waarde: string): string {
-  const cijfers = alleenCijfers(waarde, 10);
-  const delen = [
-    cijfers.slice(0, 4),
-    cijfers.slice(4, 7),
-    cijfers.slice(7, 10),
-  ].filter(Boolean);
-
-  return delen.join(".");
 }
 
 function formatteerInvoerdatum(waarde: string): string {
@@ -588,7 +578,7 @@ export default function Roken105Pagina() {
                     pattern="[0-9]{4}\.[0-9]{3}\.[0-9]{3}"
                     title="Geef het KBO-nummer in met tien cijfers."
                     value={kboNummer}
-                    onChange={(event) => setKboNummer(formatteerKboInvoer(event.target.value))}
+                    onChange={(event) => setKboNummer(formatteerKboNummer(event.target.value))}
                     className={INVOERKLASSE}
                   />
                 </label>

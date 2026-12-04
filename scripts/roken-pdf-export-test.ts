@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 import {
   PDFDict,
@@ -35,7 +35,7 @@ async function voerTestUit() {
     straatEnNummer: "Bekaertstraat 8/1",
     postcode: "8550",
     plaats: "Zwevegem",
-    kboNummer: "0806.496.206",
+    kboNummer: "0806496206",
     flow: "02/2026/2939",
     rapportDatum: "26/08/2026",
     vaststellingsDatum: "21/08/2026",
@@ -70,6 +70,8 @@ async function voerTestUit() {
     maakRokenPdfBestandsnaam("02/2026/2939", langeOndernemingsnaam),
     `02 2026 2939 105 ${langeOndernemingsnaam}.pdf`,
   );
+  const voorbeeldPad = process.env.TWW_ROKEN_PDF_TESTUITVOER;
+  if (voorbeeldPad) await writeFile(voorbeeldPad, resultaat);
 }
 
 await voerTestUit();

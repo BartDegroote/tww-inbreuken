@@ -9,6 +9,7 @@ import {
   type AfstappingOpmerking,
   type Slachtoffergegevens,
 } from "@/app/afstapping/actions";
+import { valideerAfstappingDocumenten } from "@/lib/afstapping-documenten";
 import {
   afstappingFotoUrl,
   ARBEIDSMIDDEL_FOTOS,
@@ -19,12 +20,13 @@ import {
   type AfstappingFotoCategorie,
   type AfstappingFotoWijziging,
 } from "@/lib/afstapping-fotos";
-import { formatteerAfstappingKbo } from "@/lib/afstapping-ondernemingen";
 import type { AfstappingPersoon } from "@/lib/afstapping-personen";
+import { formatteerKboNummer } from "@/lib/kbo-nummer";
 import { normaliseerRrn } from "@/lib/rijksregisternummer";
 
 import AfstappingDetails, { type FotoConcept } from "./AfstappingDetails";
 import OndernemingenPaneel from "./OndernemingenPaneel";
+import OntvangenDocumentenPaneel from "./OntvangenDocumentenPaneel";
 import RrnVeld from "./RrnVeld";
 import { uploadAfstappingFoto } from "./upload-foto";
 
@@ -91,6 +93,7 @@ function Kaart({
 
 export default function AfstappingClient({ afstapping, initielePersonen, initieleOpmerkingen, initieelSlachtoffer, heeftSlachtofferRrn, rrnOpslagIngeschakeld, initieleAanvulling, initieleFotos }: Props) {
   const [openPaneel, setOpenPaneel] = useState<Paneel | null>(null);
+  const [documentenOpen, setDocumentenOpen] = useState(false);
   const [personen, setPersonen] = useState(initielePersonen);
   const [slachtoffer, setSlachtoffer] = useState(initieelSlachtoffer);
   const [rrnBewaard, setRrnBewaard] = useState(heeftSlachtofferRrn);
@@ -187,6 +190,13 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
 
   async function exporteerPdf() {
     if (aanHetOpslaan.current || aanHetExporteren.current || !controleerFotobijschriften(fotos.filter((foto) => foto.categorie === "DOSSIER"))) return;
+    const validatieDocumenten = valideerAfstappingDocumenten(aanvulling.ontvangenDocumenten, new Set(ondernemingenMetNaam.map(({ id }) => id)));
+    if ("fout" in validatieDocumenten) {
+      setMelding("");
+      setFout(validatieDocumenten.fout);
+      setDocumentenOpen(true);
+      return;
+    }
     aanHetExporteren.current = true;
     setExportBezig(true);
     setFout("");
@@ -195,7 +205,8 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
       const { downloadAfstappingPdf } = await import("./download-pdf");
       const { voornaam, naam, ongevalsdatum } = slachtoffer;
       await downloadAfstappingPdf(
-        { basis: afstapping, slachtoffer: { voornaam, naam, ongevalsdatum }, aanvulling, personen, opmerkingen },
+        { basis: afstapping, slachtoffer: { voornaam, naam, ongevalsdatum },
+          aanvulling: { ...aanvulling, ontvangenDocumenten: validatieDocumenten.documenten }, personen, opmerkingen },
         fotos,
         (nummer, totaal) => setMelding(`Foto’s in PDF verwerken: ${nummer} / ${totaal}`),
       );
@@ -236,7 +247,8 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
       const resultaat = await bewaarAfstapping(afstapping.id, slachtoffer, personen, opmerkingen, aanvulling, fotoWijzigingen, [...verwijderdeFotoIds.current]);
       if (resultaat?.fout) {
         setFout(resultaat.fout);
-        setOpenPaneel(resultaat.paneel);
+        if (resultaat.paneel === "documenten") setDocumentenOpen(true);
+        else setOpenPaneel(resultaat.paneel);
         return;
       }
       if (slachtoffer.rrn !== undefined) {
@@ -323,7 +335,10 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
         {openPaneel === "ondernemingen" && (
           <OndernemingenPaneel
             ondernemingen={aanvulling.ondernemingen}
-            gekoppeldeIds={new Set(personen.map(({ ondernemingId }) => ondernemingId).filter(Boolean))}
+            gekoppeldeIds={new Set([
+              ...personen.map(({ ondernemingId }) => ondernemingId),
+              ...aanvulling.ontvangenDocumenten.map(({ ondernemingId }) => ondernemingId),
+            ].filter(Boolean))}
             onWijzig={(ondernemingen) => setAanvulling((huidig) => ({ ...huidig, ondernemingen }))}
           />
         )}
@@ -353,7 +368,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
                     <select value={persoon.ondernemingId} onChange={(event) => wijzigPersoon(persoon.id, { ondernemingId: event.target.value })} className={persoonVeld}>
                       <option value="">Geen onderneming gekoppeld</option>
                       {aanvulling.ondernemingen.filter(({ id, naam }) => naam.trim() || id === persoon.ondernemingId).map(({ id, naam, kbo }) => (
-                        <option key={id} value={id}>{naam.trim() || "Onderneming zonder naam"}{kbo ? ` · ${formatteerAfstappingKbo(kbo)}` : ""}</option>
+                        <option key={id} value={id}>{naam.trim() || "Onderneming zonder naam"}{kbo ? ` · ${formatteerKboNummer(kbo)}` : ""}</option>
                       ))}
                     </select>
                   </label>
@@ -396,6 +411,21 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
           </section>
         )}
       </section>
+      <OntvangenDocumentenPaneel
+        open={documentenOpen}
+        documenten={aanvulling.ontvangenDocumenten}
+        ondernemingen={ondernemingenMetNaam}
+        onWissel={() => setDocumentenOpen((huidig) => !huidig)}
+        onOpenOndernemingen={() => {
+          setOpenPaneel("ondernemingen");
+          requestAnimationFrame(() => document.getElementById("betrokken-ondernemingen-titel")?.scrollIntoView({ block: "nearest" }));
+        }}
+        onWijzig={(ontvangenDocumenten) => {
+          setMelding("");
+          setFout("");
+          setAanvulling((huidig) => ({ ...huidig, ontvangenDocumenten }));
+        }}
+      />
       <AfstappingDetails
         adres={afstapping.adres}
         aanvulling={aanvulling}

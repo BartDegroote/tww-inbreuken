@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { valideerAfstappingDocumenten, type AfstappingDocument } from "@/lib/afstapping-documenten";
 import {
   FOTO_ID_PATROON,
   leesFotoMarkeringen,
@@ -39,6 +40,7 @@ export type AfstappingAanvulling = {
   omgevingscheck: Omgevingscheck;
   werkgeverGeinformeerd: boolean;
   ondernemingen: AfstappingOnderneming[];
+  ontvangenDocumenten: AfstappingDocument[];
 };
 
 function geldigeDatum(datum: string): boolean {
@@ -109,7 +111,7 @@ export async function bewaarAfstapping(
   aanvulling: AfstappingAanvulling,
   fotoWijzigingen: AfstappingFotoWijziging[],
   verwijderdeFotoIds: string[],
-): Promise<{ fout: string; paneel: "personen" | "slachtoffer" | "ondernemingen" } | undefined> {
+): Promise<{ fout: string; paneel: "personen" | "slachtoffer" | "ondernemingen" | "documenten" } | undefined> {
   const gebruiker = await vereisGebruiker();
   const slachtofferVoornaam = slachtoffer.voornaam.trim();
   const slachtofferNaam = slachtoffer.naam.trim();
@@ -170,9 +172,12 @@ export async function bewaarAfstapping(
   const validatieOndernemingen = valideerAfstappingOndernemingen(aanvulling.ondernemingen);
   if ("fout" in validatieOndernemingen) return { fout: validatieOndernemingen.fout, paneel: "ondernemingen" };
   const { ondernemingen } = validatieOndernemingen;
-  const validatiePersonen = valideerAfstappingPersonen(personen, new Set(ondernemingen.map(({ id }) => id)));
+  const ondernemingIds = new Set(ondernemingen.map(({ id }) => id));
+  const validatiePersonen = valideerAfstappingPersonen(personen, ondernemingIds);
   if ("fout" in validatiePersonen) return { fout: validatiePersonen.fout, paneel: "personen" };
   const ontmoetePersonen = validatiePersonen.personen;
+  const validatieDocumenten = valideerAfstappingDocumenten(aanvulling.ontvangenDocumenten, ondernemingIds);
+  if ("fout" in validatieDocumenten) return { fout: validatieDocumenten.fout, paneel: "documenten" };
   const andereOpmerkingen = normaliseerOpmerkingen(opmerkingen);
   await prisma.$transaction(async (transactie) => {
     const resultaat = await transactie.afstapping.updateMany({
@@ -189,6 +194,7 @@ export async function bewaarAfstapping(
         werkgeverGeinformeerd: aanvulling.werkgeverGeinformeerd === true,
         ontmoetePersonen,
         betrokkenOndernemingen: ondernemingen,
+        ontvangenDocumenten: validatieDocumenten.documenten,
         andereOpmerkingen,
       },
     });

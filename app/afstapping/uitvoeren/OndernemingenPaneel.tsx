@@ -2,10 +2,10 @@
 
 import {
   ANDERE_HOEDANIGHEDEN,
-  formatteerAfstappingKbo,
   MAX_AFSTAPPING_ONDERNEMINGEN,
   type AfstappingOnderneming,
 } from "@/lib/afstapping-ondernemingen";
+import { formatteerKboNummer } from "@/lib/kbo-nummer";
 
 type Props = {
   ondernemingen: AfstappingOnderneming[];
@@ -24,6 +24,7 @@ export default function OndernemingenPaneel({ ondernemingen, gekoppeldeIds, onWi
       kbo: "",
       contactgegevens: "",
       werkgeverSlachtoffer: false,
+      andereInspectiedienst: false,
       andereHoedanigheid: "",
     }]);
   }
@@ -53,15 +54,15 @@ export default function OndernemingenPaneel({ ondernemingen, gekoppeldeIds, onWi
                   Verwijderen
                 </button>
               </div>
-              {gekoppeld && <p id={hintId} className="mb-3 text-xs text-slate-600">Ontkoppel eerst de gekoppelde personen om deze onderneming te verwijderen.</p>}
+              {gekoppeld && <p id={hintId} className="mb-3 text-xs text-slate-600">Ontkoppel eerst de personen of documenten die aan deze onderneming gekoppeld zijn.</p>}
               <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <label className="min-w-0 text-sm font-semibold text-slate-700">
                   Naam onderneming
                   <input value={item.naam} onChange={(event) => wijzig(item.id, { naam: event.target.value })} maxLength={200} className={veld} />
                 </label>
                 <label className="min-w-0 text-sm font-semibold text-slate-700">
-                  KBO-nummer
-                  <input value={item.kbo} inputMode="numeric" placeholder="0000.000.000" onChange={(event) => wijzig(item.id, { kbo: formatteerAfstappingKbo(event.target.value) })} className={veld} />
+                  KBO-nummer {item.andereInspectiedienst && <span className="font-normal text-slate-500">(optioneel)</span>}
+                  <input value={formatteerKboNummer(item.kbo)} inputMode="numeric" placeholder="0000.000.000" onChange={(event) => wijzig(item.id, { kbo: formatteerKboNummer(event.target.value) })} className={veld} />
                 </label>
               </div>
               <fieldset className="mt-3 min-w-0 border-t border-teal-100 pt-2">
@@ -71,13 +72,17 @@ export default function OndernemingenPaneel({ ondernemingen, gekoppeldeIds, onWi
                     <input type="checkbox" checked={item.werkgeverSlachtoffer} onChange={(event) => wijzig(item.id, { werkgeverSlachtoffer: event.target.checked })} className="h-4 w-4 accent-teal-700" />
                     Werkgever slachtoffer
                   </label>
+                  <label className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-2.5 text-sm font-semibold ${item.andereInspectiedienst ? "border-teal-300 bg-teal-50 text-teal-950" : "border-slate-200 text-slate-700"}`}>
+                    <input type="checkbox" checked={item.andereInspectiedienst} onChange={(event) => wijzig(item.id, { andereInspectiedienst: event.target.checked })} className="h-4 w-4 accent-teal-700" />
+                    Andere inspectiedienst
+                  </label>
                   <label className="w-full min-w-0 sm:w-auto">
                     <span className="sr-only">Andere hoedanigheid</span>
                     <select value={item.andereHoedanigheid} onChange={(event) => {
                       const keuze = ANDERE_HOEDANIGHEDEN.find(([code]) => code === event.target.value)?.[0] ?? "";
                       wijzig(item.id, { andereHoedanigheid: keuze });
                     }} className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-sm text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100">
-                      <option value="">{item.werkgeverSlachtoffer ? "Geen bijkomende hoedanigheid" : "Kies een andere hoedanigheid"}</option>
+                      <option value="">{item.werkgeverSlachtoffer || item.andereInspectiedienst ? "Geen bijkomende hoedanigheid" : "Kies een andere hoedanigheid"}</option>
                       {ANDERE_HOEDANIGHEDEN.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
                     </select>
                   </label>

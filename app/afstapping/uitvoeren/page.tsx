@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import AppBalk from "@/app/componenten/AppBalk";
+import { leesAfstappingDocumenten } from "@/lib/afstapping-documenten";
 import { leesFotoMarkeringen, leesFotoPijlen } from "@/lib/afstapping-fotos";
 import { leesOmgevingscheck } from "@/lib/afstapping-omgeving";
 import { leesAfstappingOndernemingen } from "@/lib/afstapping-ondernemingen";
@@ -63,6 +64,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
             omgevingscheck: leesOmgevingscheck(afstapping.omgevingscheck),
             werkgeverGeinformeerd: afstapping.werkgeverGeinformeerd,
             ondernemingen: leesAfstappingOndernemingen(afstapping.betrokkenOndernemingen),
+            ontvangenDocumenten: leesAfstappingDocumenten(afstapping.ontvangenDocumenten),
           }}
           initieleFotos={afstapping.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [], pijlen: leesFotoPijlen(foto.pijlen) ?? [] }))}
           heeftSlachtofferRrn={Boolean(afstapping.slachtofferRrnVersleuteld)}

@@ -1,5 +1,7 @@
 import type JSZip from "jszip";
 
+import { formatteerKboNummer } from "@/lib/kbo-nummer";
+
 export const ROKEN_SJABLOON_PAD =
   "/sjablonen/105-roken-sjabloon.dotx";
 export const ROKEN_SJABLOON_SHA256 =
@@ -302,7 +304,7 @@ export async function maakRokenDocxBuffer(
   documentXml = pasVervangingToe(
     documentXml,
     "****.***.***",
-    gegevens.kboNummer,
+    formatteerKboNummer(gegevens.kboNummer),
     1,
   );
   documentXml = pasVervangingToe(

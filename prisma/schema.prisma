@@ -45,6 +45,7 @@ model Afstapping {
   werkgeverGeinformeerd Boolean  @default(false)
   ontmoetePersonen     Json       @default("[]")
   betrokkenOndernemingen Json     @default("[]")
+  ontvangenDocumenten  Json       @default("[]")
   andereOpmerkingen    Json       @default("[]")
   fotos                AfstappingFoto[]
   gebruikerId          String

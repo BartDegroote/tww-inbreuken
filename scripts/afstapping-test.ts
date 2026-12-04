@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { leesAfstappingDocumenten, valideerAfstappingDocumenten } from "../lib/afstapping-documenten";
 import { isAfstappingFotobestand, leesFotoMarkeringen, leesFotoPijl, leesFotoPijlen, verplaatsDossierfoto } from "../lib/afstapping-fotos";
 import {
-  formatteerAfstappingKbo, valideerAfstappingOndernemingen, type AfstappingOnderneming,
+  leesAfstappingOndernemingen, valideerAfstappingOndernemingen, type AfstappingOnderneming,
 } from "../lib/afstapping-ondernemingen";
 import { formatteerNaamVoorAfstappingExport, leesAfstappingPersonen, valideerAfstappingPersonen } from "../lib/afstapping-personen";
+import { formatteerKboNummer } from "../lib/kbo-nummer";
 import { formatteerRrn, normaliseerRrn } from "../lib/rijksregisternummer";
 
 test("RRN-opmaak en controle werken voor beide eeuwnotaties", () => {
@@ -27,11 +29,47 @@ const kbo = kboBasis + String(97 - Number(kboBasis) % 97).padStart(2, "0");
 const bedrijf: AfstappingOnderneming = {
   id: "onderneming-test",
   naam: "Testonderneming",
-  kbo: formatteerAfstappingKbo(kbo),
+  kbo: formatteerKboNummer(kbo),
   contactgegevens: "",
   werkgeverSlachtoffer: true,
+  andereInspectiedienst: false,
   andereHoedanigheid: "AANNEMER",
 };
+
+test("KBO-nummers krijgen overal dezelfde punten en behouden hun voorloopnul", () => {
+  for (const invoer of ["0123456789", "0123.456.789", "0123 456 789"]) {
+    assert.equal(formatteerKboNummer(invoer), "0123.456.789");
+  }
+  assert.equal(formatteerKboNummer("012345"), "0123.45");
+  assert.equal(formatteerKboNummer(""), "");
+});
+
+test("Alleen een andere inspectiedienst mag zonder KBO en zonder tweede hoedanigheid worden toegevoegd", () => {
+  const politie = {
+    ...bedrijf, id: "politie", naam: "Politie", kbo: "", werkgeverSlachtoffer: false,
+    andereInspectiedienst: true, andereHoedanigheid: "",
+  } satisfies AfstappingOnderneming;
+  const tweede = { ...politie, id: "controle", naam: "Inspectiedienst 2" };
+  assert.deepEqual(valideerAfstappingOndernemingen([politie, tweede]), { ondernemingen: [politie, tweede] });
+  assert.ok("fout" in valideerAfstappingOndernemingen([{ ...politie, andereInspectiedienst: false }]));
+  assert.ok("fout" in valideerAfstappingOndernemingen([{ ...politie, kbo: "0123" }]));
+  assert.ok("fout" in valideerAfstappingOndernemingen([{ ...politie, naam: "" }]));
+  const eerder = { ...bedrijf, andereInspectiedienst: undefined };
+  assert.deepEqual(leesAfstappingOndernemingen([eerder]), [bedrijf]);
+});
+
+test("Ontvangen documenten verwijzen uitsluitend naar een onderneming uit het dossier", () => {
+  const ids = new Set([bedrijf.id]);
+  const document = { id: "document-1", naam: " Keuringsverslag ", ondernemingId: bedrijf.id };
+  assert.deepEqual(valideerAfstappingDocumenten([document], ids), {
+    documenten: [{ ...document, naam: "Keuringsverslag" }],
+  });
+  assert.ok("fout" in valideerAfstappingDocumenten([document], new Set()));
+  assert.ok("fout" in valideerAfstappingDocumenten([document, document], ids));
+  assert.ok("fout" in valideerAfstappingDocumenten([{ ...document, naam: "" }], ids));
+  assert.deepEqual(valideerAfstappingDocumenten([{ ...document, naam: "", ondernemingId: "" }], ids), { documenten: [] });
+  assert.deepEqual(leesAfstappingDocumenten([document, null]), [document]);
+});
 
 test("Werkgever slachtoffer kan ook aannemer zijn; contactgegevens zijn optioneel", () => {
   assert.deepEqual(valideerAfstappingOndernemingen([bedrijf]), { ondernemingen: [{ ...bedrijf, kbo }] });

@@ -10,6 +10,7 @@ import {
   rgb,
 } from "pdf-lib";
 
+import { formatteerKboNummer } from "@/lib/kbo-nummer";
 import type { RokenRapportGegevens } from "@/lib/roken-word-export";
 
 export const ROKEN_PDF_SJABLOON_PAD =
@@ -257,7 +258,7 @@ export async function maakRokenPdfBuffer(
       wisBreedte: 65,
       maximaleTekstbreedte: 65,
       lettergrootte: 7,
-      tekst: gegevens.kboNummer,
+      tekst: formatteerKboNummer(gegevens.kboNummer),
       lettertype: normaal,
     },
     {
