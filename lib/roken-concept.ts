@@ -88,7 +88,7 @@ export function maakRokenLeasingmail(flow: string, nummerplaat: string, naam: st
     "Geachte heer, mevrouw,",
     `In het kader van een onderzoek door onze inspectiedienst heb ik de Kruispuntbank van de Voertuigen (KBV) geraadpleegd. Uit deze raadpleging blijkt dat het voertuig met nummerplaat ${nummerplaat} op naam van uw onderneming is ingeschreven.`,
     "Gelet op uw activiteiten als leasingmaatschappij vermoed ik dat dit voertuig in het kader van een leasing- of huurovereenkomst ter beschikking wordt gesteld van een derde.",
-    "Mag ik u vragen om mij de identificatiegegevens van de leasingnemer of huurder van dit voertuig over te maken? Indien dit een onderneming betreft, ontvang ik graag de maatschappelijke benaming en het ondernemingsnummer.",
+    "Mag ik u vragen om mij de identificatiegegevens van de leasingnemer of huurder van dit voertuig over te maken? Indien dit een onderneming betreft, ontvang ik graag de maatschappelijke benaming en het ondernemingsnummer. Daarnaast ontvang ik graag het merk en type van het voertuig.",
     "Deze informatie wordt opgevraagd op grond van artikel 25 van het Sociaal Strafwetboek, dat de sociaal inspecteurs de bevoegdheid verleent om alle inlichtingen in te winnen die zij noodzakelijk achten om na te gaan of de wetgeving waarop zij toezicht uitoefenen daadwerkelijk wordt nageleefd.",
     "Alvast bedankt voor uw medewerking.",
     ["Met vriendelijke groeten,", naam.trim()].filter(Boolean).join("\n"),

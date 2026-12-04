@@ -41,6 +41,7 @@ test("Laad de opgegeven mailtekst met nummerplaat, flowreferentie en afzender", 
   assert.match(mail.tekst, /^Geachte heer, mevrouw,/);
   assert.match(mail.tekst, /nummerplaat 1-ABC-123 op naam van uw onderneming/);
   assert.match(mail.tekst, /maatschappelijke benaming en het ondernemingsnummer/);
+  assert.match(mail.tekst, /Daarnaast ontvang ik graag het merk en type van het voertuig\./);
   assert.match(mail.tekst, /artikel 25 van het Sociaal Strafwetboek/);
   assert.match(mail.tekst, /Met vriendelijke groeten,\nAlex Voorbeeld$/);
   assert.doesNotMatch(mail.tekst, /\[nummerplaat\]/);
