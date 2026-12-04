@@ -21,7 +21,8 @@ export function valideerAfstappingDocumenten(
   waarde: unknown,
   ondernemingIds: ReadonlySet<string>,
 ): { documenten: AfstappingDocument[] } | { fout: string } {
-  if (!Array.isArray(waarde) || waarde.length > MAX_AFSTAPPING_DOCUMENTEN) {
+  if (!Array.isArray(waarde)) return { fout: "Controleer de lijst met ontvangen documenten." };
+  if (waarde.length > MAX_AFSTAPPING_DOCUMENTEN) {
     return { fout: `Je kunt maximaal ${MAX_AFSTAPPING_DOCUMENTEN} ontvangen documenten noteren.` };
   }
   const gelezen = leesAfstappingDocumenten(waarde);

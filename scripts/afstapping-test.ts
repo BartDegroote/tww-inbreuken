@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { leesAfstappingDocumenten, valideerAfstappingDocumenten } from "../lib/afstapping-documenten";
+import { leesAfstappingDocumenten, MAX_AFSTAPPING_DOCUMENTEN, valideerAfstappingDocumenten } from "../lib/afstapping-documenten";
 import { isAfstappingFotobestand, leesFotoMarkeringen, leesFotoPijl, leesFotoPijlen, verplaatsDossierfoto } from "../lib/afstapping-fotos";
 import {
   leesAfstappingOndernemingen, valideerAfstappingOndernemingen, type AfstappingOnderneming,
@@ -69,6 +69,18 @@ test("Ontvangen documenten verwijzen uitsluitend naar een onderneming uit het do
   assert.ok("fout" in valideerAfstappingDocumenten([{ ...document, naam: "" }], ids));
   assert.deepEqual(valideerAfstappingDocumenten([{ ...document, naam: "", ondernemingId: "" }], ids), { documenten: [] });
   assert.deepEqual(leesAfstappingDocumenten([document, null]), [document]);
+});
+
+test("Alleen een te lange documentenlijst krijgt de melding over de limiet", () => {
+  const ids = new Set([bedrijf.id]);
+  const documenten = Array.from({ length: MAX_AFSTAPPING_DOCUMENTEN + 1 }, (_, index) => ({
+    id: `document-${index}`, naam: "Keuringsverslag", ondernemingId: bedrijf.id,
+  }));
+  assert.ok("documenten" in valideerAfstappingDocumenten(documenten.slice(1), ids));
+  assert.deepEqual(valideerAfstappingDocumenten(documenten, ids), {
+    fout: `Je kunt maximaal ${MAX_AFSTAPPING_DOCUMENTEN} ontvangen documenten noteren.`,
+  });
+  assert.deepEqual(valideerAfstappingDocumenten(undefined, ids), { fout: "Controleer de lijst met ontvangen documenten." });
 });
 
 test("Werkgever slachtoffer kan ook aannemer zijn; contactgegevens zijn optioneel", () => {

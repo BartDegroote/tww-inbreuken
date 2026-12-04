@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { valideerAfstappingDocumenten, type AfstappingDocument } from "@/lib/afstapping-documenten";
+import { leesAfstappingDocumenten, valideerAfstappingDocumenten, type AfstappingDocument } from "@/lib/afstapping-documenten";
 import {
   FOTO_ID_PATROON,
   leesFotoMarkeringen,
@@ -42,6 +42,9 @@ export type AfstappingAanvulling = {
   ondernemingen: AfstappingOnderneming[];
   ontvangenDocumenten: AfstappingDocument[];
 };
+
+type AfstappingOpslagAanvulling = Omit<AfstappingAanvulling, "ontvangenDocumenten"> &
+  Partial<Pick<AfstappingAanvulling, "ontvangenDocumenten">>;
 
 function geldigeDatum(datum: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(datum);
@@ -108,7 +111,7 @@ export async function bewaarAfstapping(
   slachtoffer: Slachtoffergegevens,
   personen: AfstappingPersoon[],
   opmerkingen: AfstappingOpmerking[],
-  aanvulling: AfstappingAanvulling,
+  aanvulling: AfstappingOpslagAanvulling,
   fotoWijzigingen: AfstappingFotoWijziging[],
   verwijderdeFotoIds: string[],
 ): Promise<{ fout: string; paneel: "personen" | "slachtoffer" | "ondernemingen" | "documenten" } | undefined> {
@@ -176,10 +179,28 @@ export async function bewaarAfstapping(
   const validatiePersonen = valideerAfstappingPersonen(personen, ondernemingIds);
   if ("fout" in validatiePersonen) return { fout: validatiePersonen.fout, paneel: "personen" };
   const ontmoetePersonen = validatiePersonen.personen;
-  const validatieDocumenten = valideerAfstappingDocumenten(aanvulling.ontvangenDocumenten, ondernemingIds);
-  if ("fout" in validatieDocumenten) return { fout: validatieDocumenten.fout, paneel: "documenten" };
+  const validatieDocumenten = aanvulling.ontvangenDocumenten === undefined ? undefined
+    : valideerAfstappingDocumenten(aanvulling.ontvangenDocumenten, ondernemingIds);
+  if (validatieDocumenten && "fout" in validatieDocumenten) return { fout: validatieDocumenten.fout, paneel: "documenten" };
   const andereOpmerkingen = normaliseerOpmerkingen(opmerkingen);
-  await prisma.$transaction(async (transactie) => {
+  const opslagfout = await prisma.$transaction(async (transactie) => {
+    if (!validatieDocumenten) {
+      // Een tabblad van vóór de update stuurt dit veld niet mee. Laat de
+      // bewaarde lijst staan en voorkom dat haar afzenders worden verwijderd.
+      const [bewaard] = await transactie.$queryRaw<{ ontvangenDocumenten: unknown }[]>`
+        SELECT "ontvangenDocumenten" FROM "Afstapping"
+        WHERE id = ${afstappingId} AND "gebruikerId" = ${gebruiker.id}
+        FOR UPDATE
+      `;
+      if (!bewaard) throw new Error("Afstapping niet gevonden.");
+      if (leesAfstappingDocumenten(bewaard.ontvangenDocumenten).some(({ ondernemingId }) => !ondernemingIds.has(ondernemingId))) {
+        return {
+          fout: "Een onderneming is gekoppeld aan een opgeslagen document. Behoud die onderneming om vanuit dit tabblad op te slaan.",
+          paneel: "ondernemingen" as const,
+        };
+      }
+    }
+
     const resultaat = await transactie.afstapping.updateMany({
       where: { id: afstappingId, gebruikerId: gebruiker.id },
       data: {
@@ -194,7 +215,7 @@ export async function bewaarAfstapping(
         werkgeverGeinformeerd: aanvulling.werkgeverGeinformeerd === true,
         ontmoetePersonen,
         betrokkenOndernemingen: ondernemingen,
-        ontvangenDocumenten: validatieDocumenten.documenten,
+        ...(validatieDocumenten && { ontvangenDocumenten: validatieDocumenten.documenten }),
         andereOpmerkingen,
       },
     });
@@ -213,6 +234,7 @@ export async function bewaarAfstapping(
       ));
     }
   });
+  if (opslagfout) return opslagfout;
 
   revalidatePath("/afstapping");
   revalidatePath("/afstapping/uitvoeren");
