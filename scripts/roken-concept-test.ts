@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { maakDossierOverzicht } from "../lib/openstaande-dossiers";
+import { leesRokenConceptFormulier, maakRokenLeasingmail, rokenConceptKenmerken, type RokenConceptFormulier } from "../lib/roken-concept";
+
+const basis: RokenConceptFormulier = {
+  onderneming: "", straatEnNummer: "", postcode: "", plaats: "", kboNummer: "",
+  flowJaar: "2026", flowNummer: "0042", locatieType: "autosnelweg", locatieStraat: "", locatiePostcode: "", locatiePlaats: "",
+  autosnelweg: "E17", autosnelwegPlaats: "Kruisem", autosnelwegPostcode: "9770", vaststellingsDatum: "2026-12-03",
+  tijdstip: "07:34", voertuigType: "bestelwagen", plaatEerste: "1", plaatLetters: "ABC", plaatCijfers: "123",
+};
+
+test("Een concept kan zonder ondernemingsgegevens en bewaart de ingevulde vaststelling", () => {
+  assert.deepEqual(leesRokenConceptFormulier({ ...basis, vreemdeData: "wordt niet opgeslagen" }), basis);
+  assert.deepEqual(rokenConceptKenmerken(basis), { flow: "02/2026/0042", nummerplaat: "1-ABC-123" });
+  assert.equal(leesRokenConceptFormulier({ ...basis, kboNummer: "0123.45" })?.kboNummer, "0123.45");
+});
+
+test("Flow en volledige nummerplaat zijn verplicht voor de leasingmail", () => {
+  const zonderFlow = rokenConceptKenmerken({ ...basis, flowNummer: "" });
+  const kortePlaat = rokenConceptKenmerken({ ...basis, plaatCijfers: "12" });
+  assert.ok("fout" in zonderFlow && "fout" in kortePlaat);
+  assert.match(zonderFlow.fout, /flownummer/);
+  assert.match(kortePlaat.fout, /nummerplaat/);
+  assert.deepEqual(rokenConceptKenmerken({ ...basis, voertuigType: "taxi", plaatEerste: "T", plaatLetters: "XAV", plaatCijfers: "284" }), {
+    flow: "02/2026/0042", nummerplaat: "T-XAV-284",
+  });
+});
+
+test("Onbekende keuzes, onmogelijke datums en te lange invoer worden geweigerd", () => {
+  assert.equal(leesRokenConceptFormulier({ ...basis, locatieType: "onbekend" }), null);
+  assert.equal(leesRokenConceptFormulier({ ...basis, vaststellingsDatum: "2026-02-31" }), null);
+  assert.equal(leesRokenConceptFormulier({ ...basis, onderneming: "x".repeat(101) }), null);
+  assert.equal(leesRokenConceptFormulier({ ...basis, straatEnNummer: "A\nB" }), null);
+});
+
+test("Laad de opgegeven mailtekst met nummerplaat, flowreferentie en afzender", () => {
+  const mail = maakRokenLeasingmail("02/2026/0042", "1-ABC-123", "Alex Voorbeeld");
+  assert.match(mail.onderwerp, /1-ABC-123.*02\/2026\/0042/);
+  assert.match(mail.tekst, /^Geachte heer, mevrouw,/);
+  assert.match(mail.tekst, /nummerplaat 1-ABC-123 op naam van uw onderneming/);
+  assert.match(mail.tekst, /maatschappelijke benaming en het ondernemingsnummer/);
+  assert.match(mail.tekst, /artikel 25 van het Sociaal Strafwetboek/);
+  assert.match(mail.tekst, /Met vriendelijke groeten,\nAlex Voorbeeld$/);
+  assert.doesNotMatch(mail.tekst, /\[nummerplaat\]/);
+});
+
+test("Het overzicht mengt de drie dossiertypes en linkt naar het bijbehorende formulier", () => {
+  const flow = "02/2026/0042";
+  const dossiers = maakDossierOverzicht(
+    [{ id: "controle-1", flow, onderneming: "Voorbeeld", inspectiedatum: "2026-12-01", gewijzigdOp: new Date("2026-12-01"), _count: { inbreuken: 1 } }],
+    [{ id: "afstap-1", flow, onderneming: "Voorbeeld", afstappingsdatum: "2026-12-02", gewijzigdOp: new Date("2026-12-02") }],
+    [{ id: "roken-1", flow, nummerplaat: "1-ABC-123", gewijzigdOp: new Date("2026-12-04") }],
+  );
+  assert.deepEqual(dossiers.map(({ type, href }) => [type, href]), [
+    ["105 - roken", "/105-roken?concept=roken-1"],
+    ["Afstapping", "/afstapping/uitvoeren?id=afstap-1"],
+    ["Inspectie", "/inspecties/uitvoeren?id=controle-1"],
+  ]);
+  assert.equal(dossiers[0].naam, "1-ABC-123");
+  assert.equal(dossiers[2].details, "01/12/2026 · 1 inbreuk");
+});

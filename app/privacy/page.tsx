@@ -17,6 +17,7 @@ export default function PrivacyPagina() {
             <section>
               <h2 className="text-lg font-bold text-slate-900">Welke gegevens?</h2>
               <p className="mt-2">Inspectiegegevens, bedrijfs- en adresgegevens, vaststellingen, namen van inspecteurs, namen en functies van tijdens het inspectiebezoek ontmoete personen, foto’s en technische aanmeld- en sessiegegevens. Bij een ernstig arbeidsongeval kunnen ook de naam van het slachtoffer, de ongevalsdatum, de werkhervatting en het bezoek aan de werkpost worden geregistreerd. Voeg alleen gegevens toe die noodzakelijk zijn voor de inspectie en vermijd medische details.</p>
+              <p className="mt-2">Bij het bewaren van een 105-concept voor leasingopvolging worden het flownummer, de nummerplaat en de overige ingevulde 105-gegevens bij uw account bewaard. Een losse PDF maken bewaart de invoer niet.</p>
             </section>
             <section>
               <h2 className="text-lg font-bold text-slate-900">Doel en rechtsgrond</h2>
@@ -25,6 +26,7 @@ export default function PrivacyPagina() {
             <section>
               <h2 className="text-lg font-bold text-slate-900">Bewaring</h2>
               <p className="mt-2">Actieve dossiers worden bewaard zolang dit noodzakelijk is voor inspectie- en dossierverplichtingen. Verwijderde dossiers blijven maximaal 30 dagen in de prullenmand en worden daarna met hun foto’s definitief verwijderd.</p>
+              <p className="mt-2">105-concepten kunt u vanuit het tabblad 105 - roken rechtstreeks uit de actieve databank wissen zodra ze niet meer nodig zijn.</p>
             </section>
             <section>
               <h2 className="text-lg font-bold text-slate-900">Verwerkers</h2>

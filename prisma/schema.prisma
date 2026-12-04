@@ -24,8 +24,23 @@ model Gebruiker {
   sessies                    Sessie[]
   inspecties                 Inspectie[]
   afstappingen               Afstapping[]
+  rokenConcepten             RokenConcept[]
   aangemaaktOp               DateTime    @default(now())
   gewijzigdOp                DateTime    @updatedAt
+}
+
+model RokenConcept {
+  id            String    @id @default(cuid())
+  gebruikerId   String
+  gebruiker     Gebruiker @relation(fields: [gebruikerId], references: [id], onDelete: Cascade)
+  flow          String
+  nummerplaat   String
+  formulier     Json
+  aangemaaktOp  DateTime  @default(now())
+  gewijzigdOp  DateTime  @updatedAt
+
+  @@unique([gebruikerId, flow, nummerplaat])
+  @@index([gebruikerId, gewijzigdOp])
 }
 
 model Afstapping {

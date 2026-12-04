@@ -18,8 +18,7 @@ export const ROKEN_PDF_SJABLOON_PAD =
 export const ROKEN_PDF_SJABLOON_SHA256 =
   "afcd501e417a4c135c3ef759fbd1732201cafa4b2c0616ec7e5f69c3d035faaf";
 export const MAX_PDF_LOCATIE_BREEDTESCORE = 63.5;
-export const MAX_FLOW_VOLGNUMMER_TEKENS = 8;
-export const MAX_ONDERNEMINGSNAAM_TEKENS = 100;
+export { MAX_FLOW_VOLGNUMMER_TEKENS, MAX_ONDERNEMINGSNAAM_TEKENS } from "@/lib/roken-concept";
 
 type Invulveld = {
   x: number;

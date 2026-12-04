@@ -2,41 +2,52 @@ import Link from "next/link";
 
 import AppBalk from "@/app/componenten/AppBalk";
 import { vereisGebruiker } from "@/lib/auth";
+import { maakDossierOverzicht } from "@/lib/openstaande-dossiers";
 import { prisma } from "@/lib/prisma";
 import { ruimVervallenPrullenmandOp } from "@/lib/retentie";
+import { lijstRokenConcepten } from "@/lib/roken-concept-opslag";
 
 import InspectieActies from "./InspectieActies";
 
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ prullenmand?: string }> };
-
-function formatteerDatum(datum: string): string {
-  const delen = datum.split("-");
-
-  return delen.length === 3
-    ? `${delen[2]}/${delen[1]}/${delen[0]}`
-    : datum;
-}
+type Props = { searchParams: Promise<{ prullenmand?: string; afgerond?: string }> };
+const typeKleur = {
+  Inspectie: "bg-blue-50 text-blue-800",
+  Afstapping: "bg-teal-50 text-teal-800",
+  "105 - roken": "bg-amber-50 text-amber-900",
+};
 
 export default async function InspectiesPagina({ searchParams }: Props) {
-  const gebruiker = await vereisGebruiker();
-  const toonPrullenmand = (await searchParams).prullenmand === "1";
-  await ruimVervallenPrullenmandOp(gebruiker.id);
-  const inspecties = await prisma.inspectie.findMany({
+  const [gebruiker, filters] = await Promise.all([vereisGebruiker(), searchParams]);
+  const toonPrullenmand = filters.prullenmand === "1";
+  const toonAfgerond = !toonPrullenmand && filters.afgerond === "1";
+  const toonOpenstaand = !toonPrullenmand && !toonAfgerond;
+  const inspectiesOphalen = ruimVervallenPrullenmandOp(gebruiker.id).then(() => prisma.inspectie.findMany({
     where: {
       gebruikerId: gebruiker.id,
-      status: toonPrullenmand ? "VERWIJDERD" : { not: "VERWIJDERD" },
+      status: toonPrullenmand ? "VERWIJDERD" : toonAfgerond ? "AFGEROND" : "CONCEPT",
     },
     select: {
       id: true,
       flow: true,
       onderneming: true,
       inspectiedatum: true,
+      gewijzigdOp: true,
       _count: { select: { inbreuken: true } },
     },
     orderBy: { gewijzigdOp: "desc" },
-  });
+  }));
+  const [inspecties, afstappingen, roken] = await Promise.all([
+    inspectiesOphalen,
+    toonOpenstaand ? prisma.afstapping.findMany({
+      where: { gebruikerId: gebruiker.id, verwijderdOp: null },
+      select: { id: true, flow: true, onderneming: true, afstappingsdatum: true, gewijzigdOp: true },
+    }) : [],
+    toonOpenstaand ? lijstRokenConcepten(prisma, gebruiker.id).then((concepten) => ({ concepten, fout: false }))
+      .catch(() => ({ concepten: [], fout: true })) : { concepten: [], fout: false },
+  ]);
+  const dossiers = maakDossierOverzicht(inspecties, afstappingen, roken.concepten);
 
   return (
     <main className="tww-canvas min-h-screen">
@@ -46,17 +57,23 @@ export default async function InspectiesPagina({ searchParams }: Props) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="mt-8 text-3xl font-extrabold tracking-tight text-slate-950">
-              {toonPrullenmand ? "Prullenmand" : "Opgeslagen inspecties"}
+              {toonPrullenmand ? "Prullenmand" : toonAfgerond ? "Afgeronde inspecties" : "Openstaande dossiers"}
             </h1>
+            {toonOpenstaand && <p className="mt-2 text-sm text-slate-600">Inspecties, afstappingen en 105-concepten samen, recent gewijzigd bovenaan.</p>}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
             <Link
-              href={toonPrullenmand ? "/inspecties" : "/inspecties?prullenmand=1"}
+              href={toonOpenstaand ? "/inspecties?prullenmand=1" : "/inspecties"}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              {toonPrullenmand ? "Actieve inspecties" : "Prullenmand"}
+              {toonOpenstaand ? "Prullenmand" : "Openstaande dossiers"}
             </Link>
-            {!toonPrullenmand && (
+            {toonOpenstaand && (
+              <Link href="/inspecties?afgerond=1" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Afgeronde inspecties
+              </Link>
+            )}
+            {toonOpenstaand && (
               <Link href="/inspecties/nieuw" className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">
                 Nieuwe inspectie
               </Link>
@@ -64,29 +81,32 @@ export default async function InspectiesPagina({ searchParams }: Props) {
           </div>
         </div>
 
-        {inspecties.length === 0 ? (
+        {roken.fout && <p role="status" className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">De 105-concepten konden niet worden geladen. De andere dossiers blijven beschikbaar.</p>}
+
+        {dossiers.length === 0 ? (
           <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500 shadow-sm">
-            {toonPrullenmand ? "De prullenmand is leeg." : "Er zijn nog geen inspecties opgeslagen."}
+            {toonPrullenmand ? "De prullenmand is leeg." : toonAfgerond ? "Er zijn geen afgeronde inspecties." : "Er zijn geen openstaande dossiers om te tonen."}
           </div>
         ) : (
           <div className="mt-8 space-y-4">
-            {inspecties.map((inspectie) => (
-              <article key={inspectie.id} className="rounded-2xl border border-white bg-white/95 p-5 shadow-[0_10px_35px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 hover:border-blue-100 hover:shadow-[0_16px_40px_rgba(15,23,42,0.09)] sm:p-6">
+            {dossiers.map((dossier) => (
+              <article key={`${dossier.type}-${dossier.id}`} className="rounded-2xl border border-white bg-white/95 p-5 shadow-[0_10px_35px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 hover:border-blue-100 hover:shadow-[0_16px_40px_rgba(15,23,42,0.09)] sm:p-6">
                 <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{inspectie.flow}</p>
-                    <h2 className="mt-1 text-xl font-bold text-slate-900">{inspectie.onderneming}</h2>
-                    <p className="mt-2 text-sm text-slate-500">
-                      {formatteerDatum(inspectie.inspectiedatum)} · {inspectie._count.inbreuken} inbreuk{inspectie._count.inbreuken === 1 ? "" : "en"}
-                    </p>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{dossier.flow}</p>
+                      {toonOpenstaand && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${typeKleur[dossier.type]}`}>{dossier.type}</span>}
+                    </div>
+                    <h2 className="mt-1 break-words text-xl font-bold text-slate-900">{dossier.naam}</h2>
+                    <p className="mt-2 text-sm text-slate-500">{dossier.details}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {!toonPrullenmand && (
-                      <Link href={`/inspecties/uitvoeren?id=${inspectie.id}`} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
-                        Openen
+                      <Link href={dossier.href} prefetch={dossier.type === "105 - roken" ? false : undefined} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
+                        {dossier.type === "105 - roken" ? "Hervatten" : "Openen"}<span className="sr-only">: {dossier.flow}, {dossier.naam}</span>
                       </Link>
                     )}
-                    <InspectieActies inspectieId={inspectie.id} verwijderd={toonPrullenmand} />
+                    {dossier.type === "Inspectie" && <InspectieActies inspectieId={dossier.id} verwijderd={toonPrullenmand} />}
                   </div>
                 </div>
               </article>
