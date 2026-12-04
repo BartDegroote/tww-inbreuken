@@ -12,12 +12,15 @@ import {
   type AfstappingFoto,
   type AfstappingFotoCategorie,
   type ArbeidsmiddelFotoCategorie,
+  type FotoMarkering,
 } from "@/lib/afstapping-fotos";
 import {
   MAX_OMGEVINGSNOTITIE,
   OMGEVINGSFACTOREN,
   type Omgevingsfactor,
 } from "@/lib/afstapping-omgeving";
+
+import AfstappingFotoMarkeren, { AfstappingFotoBeeld } from "./AfstappingFotoMarkeren";
 
 export type FotoConcept = AfstappingFoto & { url: string; bestand?: File };
 
@@ -28,6 +31,7 @@ type Props = {
   onWijzig: (aanvulling: AfstappingAanvulling) => void;
   onVoegFotosToe: (bestanden: File[], categorie: AfstappingFotoCategorie) => void;
   onWijzigBijschrift: (id: string, omschrijving: string) => void;
+  onWijzigMarkeringen: (id: string, markeringen: FotoMarkering[]) => void;
   onVerwijderFoto: (id: string) => void;
 };
 
@@ -60,13 +64,14 @@ function FotoKiezen({ titel, meervoud, onKies }: {
   );
 }
 
-function FotoAfbeelding({ foto, titel }: { foto: FotoConcept; titel: string }) {
+function FotoAfbeelding({ foto, titel, onMarkeren }: { foto: FotoConcept; titel: string; onMarkeren: () => void }) {
   return (
-    <a href={foto.url} target="_blank" rel="noreferrer" aria-label={`Open ${titel} op ware grootte`} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-blue-600">
-      {/* Private foto's vereisen de sessiecookie; geen gedeelde afbeeldingsoptimalisatie. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={foto.url} alt={titel} loading="lazy" decoding="async" className="aspect-[4/3] w-full rounded-lg bg-slate-100 object-contain" />
-    </a>
+    <button type="button" onClick={onMarkeren} aria-label={`${titel} openen en markeren`} className="relative block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-blue-600">
+      <AfstappingFotoBeeld key={foto.url} url={foto.url} titel={titel} markeringen={foto.markeringen} />
+      <span className="pointer-events-none absolute bottom-2 right-2 rounded-md border border-slate-200 bg-white/95 px-2 py-1 text-xs font-bold text-slate-800 shadow-sm">
+        A–F
+      </span>
+    </button>
   );
 }
 
@@ -80,9 +85,11 @@ function VerwijderFoto({ titel, onClick }: { titel: string; onClick: () => void 
   );
 }
 
-export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, onVoegFotosToe, onWijzigBijschrift, onVerwijderFoto }: Props) {
+export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, onVoegFotosToe, onWijzigBijschrift, onWijzigMarkeringen, onVerwijderFoto }: Props) {
   const [openNotities, setOpenNotities] = useState<Partial<Record<Omgevingsfactor, boolean>>>({});
+  const [teMarkeren, setTeMarkeren] = useState<{ id: string; titel: string } | null>(null);
   const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
+  const fotoInEditor = teMarkeren ? fotos.find(({ id }) => id === teMarkeren.id) : undefined;
 
   function wijzigCheck(sleutel: Omgevingsfactor, wijziging: { gecontroleerd?: boolean; notitie?: string }) {
     onWijzig({
@@ -125,7 +132,7 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, 
                   {foto && <VerwijderFoto titel={titel} onClick={() => onVerwijderFoto(foto.id)} />}
                 </div>
                 {foto
-                  ? <FotoAfbeelding foto={foto} titel={titel} />
+                  ? <FotoAfbeelding foto={foto} titel={titel} onMarkeren={() => setTeMarkeren({ id: foto.id, titel })} />
                   : <FotoKiezen titel={`${titel} kiezen`} onKies={(bestanden) => onVoegFotosToe(bestanden, categorie)} />}
               </div>
             );
@@ -189,7 +196,7 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, 
                       <span className="text-sm font-bold text-slate-800">{titel}</span>
                       <VerwijderFoto titel={titel} onClick={() => onVerwijderFoto(foto.id)} />
                     </div>
-                    <FotoAfbeelding foto={foto} titel={titel} />
+                    <FotoAfbeelding foto={foto} titel={titel} onMarkeren={() => setTeMarkeren({ id: foto.id, titel })} />
                     <figcaption className="mt-2">
                       <textarea
                         id={`foto-bijschrift-${foto.id}`}
@@ -218,6 +225,19 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, 
           Werkgever informeren over de verplichting van het omstandig verslag en wie het moet opmaken.
         </label>
       </section>
+      {fotoInEditor && teMarkeren && (
+        <AfstappingFotoMarkeren
+          key={fotoInEditor.id}
+          url={fotoInEditor.url}
+          titel={teMarkeren.titel}
+          markeringen={fotoInEditor.markeringen}
+          onSluiten={() => setTeMarkeren(null)}
+          onToepassen={(markeringen) => {
+            onWijzigMarkeringen(fotoInEditor.id, markeringen);
+            setTeMarkeren(null);
+          }}
+        />
+      )}
     </div>
   );
 }

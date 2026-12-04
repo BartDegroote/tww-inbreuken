@@ -4,31 +4,31 @@ import { revalidatePath } from "next/cache";
 
 import {
   FOTO_ID_PATROON,
+  leesFotoMarkeringen,
   MAX_ARBEIDSMIDDEL_VELD,
   MAX_DOSSIERFOTOS,
   MAX_FOTO_OMSCHRIJVING,
   MAX_ONGEVALSOMSCHRIJVING,
+  type AfstappingFotoWijziging,
 } from "@/lib/afstapping-fotos";
 import {
   leesOmgevingscheck,
   MAX_OMGEVINGSNOTITIE,
   type Omgevingscheck,
 } from "@/lib/afstapping-omgeving";
+import { valideerAfstappingOndernemingen, type AfstappingOnderneming } from "@/lib/afstapping-ondernemingen";
+import { valideerAfstappingPersonen, type AfstappingPersoon } from "@/lib/afstapping-personen";
+import { ontsleutelRrn, versleutelRrn } from "@/lib/afstapping-rrn-beveiliging";
 import { vereisGebruiker } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { formatteerRrn, normaliseerRrn } from "@/lib/rijksregisternummer";
 
-export type Aanspreking = "HEER" | "MEVROUW" | "";
-export type AfstappingPersoon = {
-  id: string;
-  aanspreking: Aanspreking;
-  naam: string;
-  functie: string;
-};
 export type AfstappingOpmerking = { id: string; tekst: string };
 export type Slachtoffergegevens = {
   voornaam: string;
   naam: string;
   ongevalsdatum: string;
+  rrn?: string;
 };
 export type AfstappingAanvulling = {
   ongevalsomschrijving: string;
@@ -36,34 +36,11 @@ export type AfstappingAanvulling = {
   serienummer: string;
   omgevingscheck: Omgevingscheck;
   werkgeverGeinformeerd: boolean;
+  ondernemingen: AfstappingOnderneming[];
 };
 
 function geldigeDatum(datum: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(datum);
-}
-
-function normaliseerPersonen(personen: AfstappingPersoon[]) {
-  if (personen.length > 50) throw new Error("Je kunt maximaal 50 personen toevoegen.");
-
-  return personen
-    .map((persoon) => ({
-      aanspreking:
-        persoon.aanspreking === "HEER" || persoon.aanspreking === "MEVROUW"
-          ? persoon.aanspreking
-          : ("" as const),
-      naam: persoon.naam.trim(),
-      functie: persoon.functie.trim(),
-    }))
-    .filter((persoon) => persoon.aanspreking || persoon.naam || persoon.functie)
-    .map((persoon) => {
-      if (!persoon.aanspreking || !persoon.naam || !persoon.functie) {
-        throw new Error("Kies voor elke persoon de aanspreking en vul naam en functie in.");
-      }
-      if (persoon.naam.length > 150 || persoon.functie.length > 150) {
-        throw new Error("Naam en functie mogen maximaal 150 tekens bevatten.");
-      }
-      return persoon;
-    });
 }
 
 function normaliseerOpmerkingen(opmerkingen: AfstappingOpmerking[]) {
@@ -107,15 +84,30 @@ export async function maakAfstapping(input: {
   return afstapping.id;
 }
 
+export async function toonSlachtofferRrn(afstappingId: string): Promise<{ rrn: string } | { fout: string }> {
+  const gebruiker = await vereisGebruiker();
+  const afstapping = await prisma.afstapping.findFirst({
+    where: { id: afstappingId, gebruikerId: gebruiker.id },
+    select: { slachtofferRrnVersleuteld: true },
+  });
+  if (!afstapping?.slachtofferRrnVersleuteld) return { fout: "Geen bewaard rijksregisternummer gevonden." };
+
+  try {
+    return { rrn: formatteerRrn(ontsleutelRrn(afstapping.slachtofferRrnVersleuteld, afstappingId)) };
+  } catch {
+    return { fout: "Het bewaarde rijksregisternummer kan niet worden geopend." };
+  }
+}
+
 export async function bewaarAfstapping(
   afstappingId: string,
   slachtoffer: Slachtoffergegevens,
   personen: AfstappingPersoon[],
   opmerkingen: AfstappingOpmerking[],
   aanvulling: AfstappingAanvulling,
-  fotobijschriften: { id: string; omschrijving: string }[],
+  fotoWijzigingen: AfstappingFotoWijziging[],
   verwijderdeFotoIds: string[],
-): Promise<void> {
+): Promise<{ fout: string; paneel: "personen" | "slachtoffer" | "ondernemingen" } | undefined> {
   const gebruiker = await vereisGebruiker();
   const slachtofferVoornaam = slachtoffer.voornaam.trim();
   const slachtofferNaam = slachtoffer.naam.trim();
@@ -126,6 +118,23 @@ export async function bewaarAfstapping(
     (ongevalsdatum && !geldigeDatum(ongevalsdatum))
   ) {
     throw new Error("Controleer de slachtoffergegevens.");
+  }
+
+  let slachtofferRrnVersleuteld: string | null | undefined;
+  if (slachtoffer.rrn !== undefined) {
+    if (typeof slachtoffer.rrn !== "string") return { fout: "Ongeldig rijksregisternummer.", paneel: "slachtoffer" };
+    const rrn = slachtoffer.rrn.trim();
+    if (!rrn) {
+      slachtofferRrnVersleuteld = null;
+    } else {
+      const cijfers = rrn.length <= 64 && normaliseerRrn(rrn);
+      if (!cijfers) return { fout: "Controleer het rijksregisternummer: het moet 11 geldige cijfers bevatten.", paneel: "slachtoffer" };
+      try {
+        slachtofferRrnVersleuteld = versleutelRrn(cijfers, afstappingId);
+      } catch {
+        return { fout: "De beveiligde opslag voor rijksregisternummers is nog niet beschikbaar.", paneel: "slachtoffer" };
+      }
+    }
   }
 
   const ongevalsomschrijving = aanvulling.ongevalsomschrijving.trim();
@@ -142,15 +151,25 @@ export async function bewaarAfstapping(
     serienummer.length > MAX_ARBEIDSMIDDEL_VELD
   ) throw new Error("Controleer de ongevalsomschrijving en de arbeidsmiddelgegevens.");
 
-  const bijschriften = fotobijschriften.map(({ id, omschrijving }) => ({ id, omschrijving: omschrijving.trim() }));
+  const fotogegevens = fotoWijzigingen.map(({ id, omschrijving, markeringen }) => ({
+    id,
+    omschrijving: omschrijving?.trim(),
+    markeringen: leesFotoMarkeringen(markeringen),
+  }));
   if (
-    bijschriften.length > MAX_DOSSIERFOTOS || verwijderdeFotoIds.length > MAX_DOSSIERFOTOS + 2 ||
+    fotogegevens.length > MAX_DOSSIERFOTOS + 2 || verwijderdeFotoIds.length > MAX_DOSSIERFOTOS + 2 ||
     verwijderdeFotoIds.some((id) => !FOTO_ID_PATROON.test(id)) ||
-    bijschriften.some(({ id, omschrijving }) =>
-      !FOTO_ID_PATROON.test(id) || !omschrijving || omschrijving.length > MAX_FOTO_OMSCHRIJVING)
-  ) throw new Error("Controleer de foto’s en hun bijschriften.");
+    fotogegevens.some(({ id, omschrijving, markeringen }) =>
+      !FOTO_ID_PATROON.test(id) || !markeringen ||
+      (omschrijving !== undefined && (!omschrijving || omschrijving.length > MAX_FOTO_OMSCHRIJVING)))
+  ) throw new Error("Controleer de foto’s en hun bijschriften en markeringen.");
 
-  const ontmoetePersonen = normaliseerPersonen(personen);
+  const validatieOndernemingen = valideerAfstappingOndernemingen(aanvulling.ondernemingen);
+  if ("fout" in validatieOndernemingen) return { fout: validatieOndernemingen.fout, paneel: "ondernemingen" };
+  const { ondernemingen } = validatieOndernemingen;
+  const validatiePersonen = valideerAfstappingPersonen(personen, new Set(ondernemingen.map(({ id }) => id)));
+  if ("fout" in validatiePersonen) return { fout: validatiePersonen.fout, paneel: "personen" };
+  const ontmoetePersonen = validatiePersonen.personen;
   const andereOpmerkingen = normaliseerOpmerkingen(opmerkingen);
   await prisma.$transaction(async (transactie) => {
     const resultaat = await transactie.afstapping.updateMany({
@@ -158,6 +177,7 @@ export async function bewaarAfstapping(
       data: {
         slachtofferVoornaam: slachtofferVoornaam || null,
         slachtofferNaam: slachtofferNaam || null,
+        ...(slachtofferRrnVersleuteld !== undefined && { slachtofferRrnVersleuteld }),
         ongevalsdatum: ongevalsdatum || null,
         ongevalsomschrijving,
         arbeidsmiddelMerkType: merkType,
@@ -165,6 +185,7 @@ export async function bewaarAfstapping(
         omgevingscheck,
         werkgeverGeinformeerd: aanvulling.werkgeverGeinformeerd === true,
         ontmoetePersonen,
+        betrokkenOndernemingen: ondernemingen,
         andereOpmerkingen,
       },
     });
@@ -174,11 +195,11 @@ export async function bewaarAfstapping(
         where: { afstappingId, id: { in: verwijderdeFotoIds } },
       });
     }
-    if (bijschriften.length > 0) {
-      await Promise.all(bijschriften.map(({ id, omschrijving }) =>
+    if (fotogegevens.length > 0) {
+      await Promise.all(fotogegevens.map(({ id, omschrijving, markeringen }) =>
         transactie.afstappingFoto.updateMany({
-          where: { id, afstappingId, categorie: "DOSSIER" },
-          data: { omschrijving },
+          where: { id, afstappingId, ...(omschrijving !== undefined && { categorie: "DOSSIER" }) },
+          data: { omschrijving, markeringen: markeringen ?? [] },
         }),
       ));
     }

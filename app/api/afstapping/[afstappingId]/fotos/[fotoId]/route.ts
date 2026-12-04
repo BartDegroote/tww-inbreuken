@@ -2,6 +2,7 @@ import {
   ARBEIDSMIDDEL_FOTOS,
   FOTO_ID_PATROON,
   herkenFotoType,
+  leesFotoMarkeringen,
   MAX_DOSSIERFOTOS,
   MAX_FOTO_BYTES,
   MAX_FOTO_OMSCHRIJVING,
@@ -61,6 +62,13 @@ export async function POST(request: Request, { params }: Props) {
     return fout("Ongeldige fotocategorie.", 400);
   }
   const tekst = formulier?.get("omschrijving");
+  const markeringenTekst = formulier?.get("markeringen");
+  const markeringen = (() => {
+    if (markeringenTekst == null) return [];
+    if (typeof markeringenTekst !== "string" || markeringenTekst.length > 2000) return null;
+    try { return leesFotoMarkeringen(JSON.parse(markeringenTekst)); } catch { return null; }
+  })();
+  if (!markeringen) return fout("Ongeldige fotomarkeringen.", 400);
   const omschrijving = categorie === "DOSSIER"
     ? (typeof tekst === "string" ? tekst.trim() : "")
     : ARBEIDSMIDDEL_FOTOS[categorie];
@@ -90,7 +98,7 @@ export async function POST(request: Request, { params }: Props) {
       // Na een onderbroken antwoord kan dezelfde upload veilig nog eens worden ingediend.
       if (bestaand) {
         if (bestaand.afstappingId !== afstappingId || bestaand.categorie !== categorie) return "conflict";
-        await transactie.afstappingFoto.update({ where: { id: fotoId }, data: { omschrijving } });
+        await transactie.afstappingFoto.update({ where: { id: fotoId }, data: { omschrijving, markeringen } });
         return "bewaard";
       }
 
@@ -98,7 +106,7 @@ export async function POST(request: Request, { params }: Props) {
       if (aantal >= (categorie === "DOSSIER" ? MAX_DOSSIERFOTOS : 1)) return "vol";
 
       await transactie.afstappingFoto.create({
-        data: { id: fotoId, afstappingId, categorie, omschrijving, mimeType, data },
+        data: { id: fotoId, afstappingId, categorie, omschrijving, markeringen, mimeType, data },
         select: { id: true },
       });
       return "bewaard";

@@ -11,11 +11,37 @@ export const ARBEIDSMIDDEL_FOTOS = {
 
 export type ArbeidsmiddelFotoCategorie = keyof typeof ARBEIDSMIDDEL_FOTOS;
 export type AfstappingFotoCategorie = "DOSSIER" | ArbeidsmiddelFotoCategorie;
+export const FOTO_LETTERS = ["A", "B", "C", "D", "E", "F"] as const;
+export type FotoLetter = (typeof FOTO_LETTERS)[number];
+export type FotoMarkering = { letter: FotoLetter; x: number; y: number };
 export type AfstappingFoto = {
   id: string;
   categorie: AfstappingFotoCategorie;
   omschrijving: string;
+  markeringen: FotoMarkering[];
 };
+
+export type AfstappingFotoWijziging = { id: string; omschrijving?: string; markeringen: FotoMarkering[] };
+
+export function isFotoLetter(waarde: unknown): waarde is FotoLetter {
+  return FOTO_LETTERS.some((letter) => letter === waarde);
+}
+
+export function leesFotoMarkeringen(waarde: unknown): FotoMarkering[] | null {
+  if (!Array.isArray(waarde) || waarde.length > FOTO_LETTERS.length) return null;
+  const resultaat: FotoMarkering[] = [];
+  const letters = new Set<FotoLetter>();
+  for (const markering of waarde) {
+    if (!markering || typeof markering !== "object") return null;
+    const { letter, x, y } = markering as Record<string, unknown>;
+    if (!isFotoLetter(letter) || letters.has(letter) ||
+      typeof x !== "number" || !Number.isFinite(x) || x < 0 || x > 1 ||
+      typeof y !== "number" || !Number.isFinite(y) || y < 0 || y > 1) return null;
+    resultaat.push({ letter, x, y });
+    letters.add(letter);
+  }
+  return resultaat.sort((a, b) => a.letter.localeCompare(b.letter));
+}
 
 export const FOTO_ID_PATROON = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const FOTO_MIMETYPES = ["image/jpeg", "image/png", "image/webp"];

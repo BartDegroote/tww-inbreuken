@@ -36,6 +36,7 @@ model Afstapping {
   flow                 String
   slachtofferVoornaam  String?
   slachtofferNaam      String?
+  slachtofferRrnVersleuteld String?
   ongevalsdatum        String?
   ongevalsomschrijving String     @default("")
   arbeidsmiddelMerkType String    @default("")
@@ -43,6 +44,7 @@ model Afstapping {
   omgevingscheck       Json       @default("{}")
   werkgeverGeinformeerd Boolean  @default(false)
   ontmoetePersonen     Json       @default("[]")
+  betrokkenOndernemingen Json     @default("[]")
   andereOpmerkingen    Json       @default("[]")
   fotos                AfstappingFoto[]
   gebruikerId          String
@@ -66,6 +68,7 @@ model AfstappingFoto {
   categorie    AfstappingFotoCategorie
   volgorde     Int                     @default(autoincrement())
   omschrijving String
+  markeringen  Json                    @default("[]")
   mimeType     String
   data         Bytes
 

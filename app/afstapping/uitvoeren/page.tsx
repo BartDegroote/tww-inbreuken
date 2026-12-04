@@ -1,8 +1,11 @@
 import { notFound } from "next/navigation";
 
 import AppBalk from "@/app/componenten/AppBalk";
-import type { Aanspreking } from "@/app/afstapping/actions";
+import { leesFotoMarkeringen } from "@/lib/afstapping-fotos";
 import { leesOmgevingscheck } from "@/lib/afstapping-omgeving";
+import { leesAfstappingOndernemingen } from "@/lib/afstapping-ondernemingen";
+import { leesAfstappingPersonen } from "@/lib/afstapping-personen";
+import { rrnOpslagBeschikbaar } from "@/lib/afstapping-rrn-beveiliging";
 import { vereisGebruiker } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -12,7 +15,6 @@ export const dynamic = "force-dynamic";
 
 type Props = { searchParams: Promise<{ id?: string }> };
 
-type PersoonJson = { aanspreking?: unknown; naam?: unknown; functie?: unknown };
 type OpmerkingJson = { tekst?: unknown };
 
 export default async function AfstappingUitvoerenPagina({ searchParams }: Props) {
@@ -24,24 +26,14 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
     where: { id, gebruikerId: gebruiker.id },
     include: {
       fotos: {
-        select: { id: true, categorie: true, omschrijving: true },
+        select: { id: true, categorie: true, omschrijving: true, markeringen: true },
         orderBy: { volgorde: "asc" },
       },
     },
   });
   if (!afstapping) notFound();
 
-  const personen = Array.isArray(afstapping.ontmoetePersonen)
-    ? (afstapping.ontmoetePersonen as PersoonJson[]).map((persoon, index) => ({
-        id: `persoon-${index + 1}`,
-        aanspreking:
-          persoon.aanspreking === "HEER" || persoon.aanspreking === "MEVROUW"
-            ? (persoon.aanspreking as Aanspreking)
-            : "",
-        naam: typeof persoon.naam === "string" ? persoon.naam : "",
-        functie: typeof persoon.functie === "string" ? persoon.functie : "",
-      }))
-    : [];
+  const personen = leesAfstappingPersonen(afstapping.ontmoetePersonen);
   const opmerkingen = Array.isArray(afstapping.andereOpmerkingen)
     ? (afstapping.andereOpmerkingen as OpmerkingJson[]).map((opmerking, index) => ({
         id: `opmerking-${index + 1}`,
@@ -70,8 +62,11 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
             serienummer: afstapping.arbeidsmiddelSerienummer,
             omgevingscheck: leesOmgevingscheck(afstapping.omgevingscheck),
             werkgeverGeinformeerd: afstapping.werkgeverGeinformeerd,
+            ondernemingen: leesAfstappingOndernemingen(afstapping.betrokkenOndernemingen),
           }}
-          initieleFotos={afstapping.fotos}
+          initieleFotos={afstapping.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [] }))}
+          heeftSlachtofferRrn={Boolean(afstapping.slachtofferRrnVersleuteld)}
+          rrnOpslagIngeschakeld={rrnOpslagBeschikbaar()}
           initieelSlachtoffer={{
             voornaam: afstapping.slachtofferVoornaam ?? "",
             naam: afstapping.slachtofferNaam ?? "",

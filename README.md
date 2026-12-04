@@ -34,3 +34,13 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+### Rijksregisternummers bij afstappingen
+
+Configureer `AFSTAPPING_RRN_SLEUTEL` als geheim dat alleen op de server beschikbaar is
+(32 willekeurige bytes als base64url zonder padding). Bewaar de sleutel buiten Git en
+buiten de databank, met een veilige back-up: bestaande nummers zijn zonder die sleutel
+niet meer leesbaar. Vervang de sleutel niet zonder de bestaande nummers opnieuw te
+versleutelen. Activeer dit alleen als de organisatie dit gebruik van het
+rijksregisternummer heeft goedgekeurd. Zolang de sleutel ontbreekt, blijft alleen
+het RRN-veld uitgeschakeld; de rest van het dossier kan gewoon worden opgeslagen.
