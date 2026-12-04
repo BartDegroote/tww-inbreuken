@@ -27,15 +27,22 @@ const keuzes = [
     icoon: "bibliotheek",
   },
   {
-    href: "/instellingen",
+    href: "/afstapping",
     nummer: "04",
+    titel: "Afstapping",
+    kleur: "from-teal-600 to-teal-800",
+    icoon: "afstapping",
+  },
+  {
+    href: "/instellingen",
+    nummer: "05",
     titel: "Instellingen",
     kleur: "from-slate-500 to-slate-700",
     icoon: "instellingen",
   },
   {
     href: "/105-roken",
-    nummer: "05",
+    nummer: "06",
     titel: "105 - roken",
     kleur: "from-amber-500 to-orange-700",
     icoon: "roken",
@@ -68,6 +75,13 @@ function DashboardIcoon({ type }: { type: string }) {
       {type === "bibliotheek" && (
         <>
           <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5v-16ZM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5v-16Z" />
+        </>
+      )}
+      {type === "afstapping" && (
+        <>
+          <path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3" opacity=".55" />
+          <rect x="9" y="3" width="6" height="4" rx="1" />
+          <path d="m8 13 3 3 5-5" />
         </>
       )}
       {type === "instellingen" && (

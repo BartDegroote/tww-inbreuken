@@ -12,6 +12,9 @@ export const AFSTAPPING_PRODUCTNUMMER = "516";
 export const AFSTAPPING_PDF_HOOFDING_PAD = "/sjablonen/516-afstapping-hoofding.png";
 const W = 595.28;
 const H = 841.89;
+const BRIEFHOOFD_BOVEN = 36;
+// Rechterrand van de afzendergegevens in het briefhoofd.
+const BRIEFHOOFD_RECHTS = 39.25;
 const LINKS = 72;
 const W_TEKST = W - LINKS * 2;
 const ONDER = 66;
@@ -35,8 +38,9 @@ type FotoBlad = {
   titel: string;
   beeld: PDFImage;
   liggend: boolean;
-  bijschrift: string[];
+  bijschrift: PdfTekstregel[];
 };
+type PdfTekstregel = { tekst: string; laatsteInAlinea: boolean };
 
 export type AfstappingPdfGegevens = {
   basis: { onderneming: string; adres: string; datum: string; flow: string };
@@ -59,8 +63,8 @@ function datum(waarde: string): string {
   return waarde.trim().replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
 }
 
-function wrap(tekst: string, font: PDFFont, grootte: number, breedte = W_TEKST): string[] {
-  const resultaat: string[] = [];
+function wrapMetAlineas(tekst: string, font: PDFFont, grootte: number, breedte = W_TEKST): PdfTekstregel[] {
+  const resultaat: PdfTekstregel[] = [];
   const meet = (waarde: string) => font.widthOfTextAtSize(waarde, grootte);
 
   for (const lijn of tekst.normalize("NFC").replace(/\r\n?/g, "\n").split("\n")) {
@@ -71,7 +75,7 @@ function wrap(tekst: string, font: PDFFont, grootte: number, breedte = W_TEKST):
         regel = voegToe;
         continue;
       }
-      if (regel) resultaat.push(regel);
+      if (regel) resultaat.push({ tekst: regel, laatsteInAlinea: false });
       regel = "";
       if (meet(woord) <= breedte) {
         regel = woord;
@@ -79,26 +83,57 @@ function wrap(tekst: string, font: PDFFont, grootte: number, breedte = W_TEKST):
       }
       for (const teken of woord) {
         if (regel && meet(regel + teken) > breedte) {
-          resultaat.push(regel);
+          resultaat.push({ tekst: regel, laatsteInAlinea: false });
           regel = "";
         }
         regel += teken;
       }
     }
-    resultaat.push(regel);
+    resultaat.push({ tekst: regel, laatsteInAlinea: true });
   }
   return resultaat;
 }
 
-function bijschriftRegels(invoer: string, lettertype: PDFFont, liggend: boolean): string[] {
+function wrap(tekst: string, font: PDFFont, grootte: number, breedte = W_TEKST): string[] {
+  return wrapMetAlineas(tekst, font, grootte, breedte).map((regel) => regel.tekst);
+}
+
+function tekenTekstregel(
+  blad: PDFPage,
+  regel: PdfTekstregel,
+  stijl: { x: number; y: number; breedte: number; size: number; font: PDFFont; color: typeof INKT; uitvullen: boolean },
+) {
+  if (!regel.tekst) return;
+  const { x, y, breedte, size, font, color, uitvullen } = stijl;
+  const woorden = uitvullen && !regel.laatsteInAlinea ? regel.tekst.split(" ") : [];
+  if (woorden.length < 2) {
+    blad.drawText(regel.tekst, { x, y, size, font, color });
+    return;
+  }
+  // De ingesloten Verdana gebruikt meerbyte-tekens. Plaats woorden
+  // expliciet; PDF-woordafstand werkt daar niet betrouwbaar voor.
+  const breedtes = woorden.map((woord) => font.widthOfTextAtSize(woord, size));
+  const spatie = (breedte - breedtes.reduce((som, maat) => som + maat, 0)) / (woorden.length - 1);
+  if (spatie <= 0 || spatie > 3 * font.widthOfTextAtSize(" ", size)) {
+    blad.drawText(regel.tekst, { x, y, size, font, color });
+    return;
+  }
+  let positie = x;
+  for (const [index, woord] of woorden.entries()) {
+    blad.drawText(index === woorden.length - 1 ? woord : woord + " ", { x: positie, y, size, font, color });
+    positie += breedtes[index] + spatie;
+  }
+}
+
+function bijschriftRegels(invoer: string, lettertype: PDFFont, liggend: boolean): PdfTekstregel[] {
   const tekst = invoer.trim();
   if (!tekst) return [];
   const breedte = (liggend ? H : W) - FOTO_MARGE * 2;
-  const regels = wrap(tekst, lettertype, BIJSCHRIFT_GROOTTE, breedte);
+  const regels = wrapMetAlineas(tekst, lettertype, BIJSCHRIFT_GROOTTE, breedte);
   // Veel handmatige regeleinden mogen de foto niet onnodig verkleinen.
   // Bij een uitzonderlijk lang bijschrift herschikken we witruimte, niet de woorden.
   if (regels.length <= (liggend ? 7 : 10)) return regels;
-  return wrap(tekst.replace(/\s+/gu, " "), lettertype, BIJSCHRIFT_GROOTTE, breedte);
+  return wrapMetAlineas(tekst.replace(/\s+/gu, " "), lettertype, BIJSCHRIFT_GROOTTE, breedte);
 }
 
 function tekenAanduidingen(
@@ -166,8 +201,12 @@ export async function maakAfstappingPdfBuffer(
 
   let pagina = pdf.addPage([W, H]);
   const kopHoogte = W * kop.height / kop.width;
-  pagina.drawImage(kop, { x: 0, y: H - 36 - kopHoogte, width: W, height: kopHoogte });
-  let cursor = H - 36 - kopHoogte - 27;
+  pagina.drawImage(kop, { x: 0, y: H - BRIEFHOOFD_BOVEN - kopHoogte, width: W, height: kopHoogte });
+  pagina.drawText(AFSTAPPING_PRODUCTNUMMER, {
+    x: W - BRIEFHOOFD_RECHTS - normaal.widthOfTextAtSize(AFSTAPPING_PRODUCTNUMMER, 9),
+    y: H - BRIEFHOOFD_BOVEN + 6, size: 9, font: normaal, color: SUB,
+  });
+  let cursor = H - BRIEFHOOFD_BOVEN - kopHoogte - 27;
   const fotopaginas = new Set<PDFPage>();
   const { basis, slachtoffer, aanvulling } = gegevens;
   const datumAfstapping = datum(basis.datum);
@@ -184,27 +223,27 @@ export async function maakAfstappingPdfBuffer(
     if (cursor - minimum < ONDER) nieuwePagina();
   }
 
-  function tekst(waarde: string, stijl: { font?: PDFFont; grootte?: number; stap?: number; kleur?: typeof INKT; marge?: number } = {}) {
-    const { font = normaal, grootte = 10.5, stap = 15, kleur = INKT, marge = 5 } = stijl;
+  function tekst(waarde: string, stijl: { font?: PDFFont; grootte?: number; stap?: number; kleur?: typeof INKT; marge?: number; uitvullen?: boolean } = {}) {
+    const { font = normaal, grootte = 10.5, stap = 15, kleur = INKT, marge = 5, uitvullen = false } = stijl;
     const inhoud = waarde.trim();
     if (!inhoud) return;
-    for (const regel of wrap(inhoud, font, grootte)) {
+    for (const regel of wrapMetAlineas(inhoud, font, grootte)) {
       ruimte(stap);
-      if (regel) pagina.drawText(regel, { x: LINKS, y: cursor - grootte, size: grootte, font, color: kleur });
+      tekenTekstregel(pagina, regel, { x: LINKS, y: cursor - grootte, breedte: W_TEKST, size: grootte, font, color: kleur, uitvullen });
       cursor -= stap;
     }
     cursor -= marge;
   }
 
-  function onderdeel(titel: string, labelRechts?: string) {
-    ruimte(61);
-    cursor -= 6;
+  function onderdeel(titel: string, { labelRechts, sub = false }: { labelRechts?: string; sub?: boolean } = {}) {
+    ruimte(sub ? 45 : 61);
+    cursor -= sub ? 4 : 6;
     if (labelRechts) {
       pagina.drawText(labelRechts, {
         x: W - LINKS - vet.widthOfTextAtSize(labelRechts, 9), y: cursor - 11, size: 9, font: vet, color: SUB,
       });
     }
-    tekst(titel, { font: vet, grootte: 12, stap: 18, kleur: BLAUW, marge: 2 });
+    tekst(titel, { font: vet, grootte: sub ? 10.5 : 12, stap: sub ? 15 : 18, kleur: BLAUW, marge: 2 });
     pagina.drawLine({ start: { x: LINKS, y: cursor }, end: { x: W - LINKS, y: cursor }, thickness: 0.55, color: LIJN });
     cursor -= 7;
   }
@@ -213,25 +252,14 @@ export async function maakAfstappingPdfBuffer(
     if (waarde.trim()) tekst(`${label}: ${waarde.trim()}`, { marge: 2 });
   }
 
-  pagina.drawText(AFSTAPPING_PRODUCTNUMMER, {
-    x: W - LINKS - normaal.widthOfTextAtSize(AFSTAPPING_PRODUCTNUMMER, 9),
-    y: cursor - 11, size: 9, font: normaal, color: SUB,
-  });
   tekst("Afstappingsverslag", { font: vet, grootte: 24, stap: 32, marge: 5 });
   veld("Flow", basis.flow);
   veld("Onderneming", basis.onderneming);
   veld("Adres afstapping", basis.adres);
   veld("Datum afstapping", datumAfstapping);
 
-  const slachtofferNaam = [slachtoffer.voornaam.trim(), slachtoffer.naam.trim()].filter(Boolean).join(" ");
-  if (slachtofferNaam || slachtoffer.ongevalsdatum.trim() || aanvulling.ongevalsomschrijving.trim()) {
-    onderdeel("Slachtoffer en ongeval");
-    veld("Slachtoffer", slachtofferNaam);
-    veld("Datum ongeval", datum(slachtoffer.ongevalsdatum));
-    tekst(aanvulling.ongevalsomschrijving);
-  }
-
   const ondernemingen = aanvulling.ondernemingen.filter(({ naam, kbo }) => naam.trim() || kbo.trim());
+  const ondernemingsnamen = new Map(ondernemingen.map(({ id, naam }) => [id, naam.trim()]));
   if (ondernemingen.length) {
     onderdeel("Betrokken ondernemingen");
     for (const onderneming of ondernemingen) {
@@ -249,20 +277,29 @@ export async function maakAfstappingPdfBuffer(
     }
   }
 
+  const slachtofferNaam = [slachtoffer.voornaam.trim(), slachtoffer.naam.trim()].filter(Boolean).join(" ");
+  if (slachtofferNaam || slachtoffer.ongevalsdatum.trim()) {
+    onderdeel("Slachtoffer");
+    veld("Naam", slachtofferNaam);
+    veld("Datum ongeval", datum(slachtoffer.ongevalsdatum));
+  }
+
   const personen = gegevens.personen.filter((persoon) => formatteerNaamVoorAfstappingExport(persoon).trim());
   if (personen.length) {
     onderdeel("Ontmoete personen");
     for (const persoon of personen) {
       const aanspreking = persoon.aanspreking === "HEER" ? "de heer " : persoon.aanspreking === "MEVROUW" ? "mevrouw " : "";
       const naam = aanspreking + formatteerNaamVoorAfstappingExport(persoon);
-      const onderneming = ondernemingen.find(({ id }) => id === persoon.ondernemingId)?.naam;
-      tekst([naam, persoon.functie.trim(), onderneming?.trim()].filter(Boolean).join(", "));
+      tekst([naam, persoon.functie.trim(), ondernemingsnamen.get(persoon.ondernemingId)].filter(Boolean).join(", "));
     }
   }
 
+  onderdeel("Verslag afstapping");
+  tekst(aanvulling.ongevalsomschrijving, { uitvullen: true });
+
   const arbeidsmiddelfotos = gegevens.fotos.filter(({ categorie }) => categorie !== "DOSSIER");
   if (aanvulling.merkType.trim() || aanvulling.serienummer.trim() || arbeidsmiddelfotos.length) {
-    onderdeel("Betrokken arbeidsmiddel");
+    onderdeel("Betrokken arbeidsmiddel", { sub: true });
     veld("Merk en type", aanvulling.merkType);
     veld("Serienummer", aanvulling.serienummer);
     if (arbeidsmiddelfotos.length) tekst("Zie de arbeidsmiddelfoto’s in het fotodossier.", { kleur: SUB });
@@ -273,31 +310,30 @@ export async function maakAfstappingPdfBuffer(
     return punt && (punt.gecontroleerd || punt.notitie.trim()) ? [{ label, punt }] : [];
   });
   if (omgeving.length) {
-    onderdeel("Omgevingsfactoren");
+    onderdeel("Omgevingsfactoren", { sub: true });
     for (const { label, punt } of omgeving) {
       veld(label, [punt.gecontroleerd ? "Gecontroleerd" : "", punt.notitie.trim()].filter(Boolean).join(" - "));
     }
   }
 
   const opmerkingen = gegevens.opmerkingen.filter(({ tekst }) => tekst.trim());
-  const ondernemingsnamen = new Map(ondernemingen.map(({ id, naam }) => [id, naam.trim()]));
   const ontvangenDocumenten = aanvulling.ontvangenDocumenten.flatMap(({ naam, ondernemingId }) => {
     const afzender = ondernemingsnamen.get(ondernemingId);
     return naam.trim() && afzender ? [{ naam: naam.trim(), afzender }] : [];
   });
   if (ontvangenDocumenten.length) {
-    onderdeel("Ontvangen documenten");
+    onderdeel("Ontvangen documenten", { sub: true });
     for (const { naam, afzender } of ontvangenDocumenten) {
       tekst(`${naam} - ontvangen van ${afzender}`);
     }
   }
 
   if (opmerkingen.length) {
-    onderdeel("Andere opmerkingen");
+    onderdeel("Andere opmerkingen", { sub: true });
     opmerkingen.forEach((opmerking, index) => tekst(`${index + 1}. ${opmerking.tekst.trim()}`));
   }
 
-  onderdeel("Te ondernemen acties", aanvulling.werkgeverGeinformeerd ? "Uitgevoerd" : "Nog uit te voeren");
+  onderdeel("Te ondernemen acties", { sub: true, labelRechts: aanvulling.werkgeverGeinformeerd ? "Uitgevoerd" : "Nog uit te voeren" });
   tekst("Werkgever informeren over de verplichting van het omstandig verslag en wie het moet opmaken.");
 
   const afsluiting = "Hebt u vragen, is iets onduidelijk of wilt u feedback geven over deze afstapping of dit verslag? Neem dan gerust per e-mail of telefonisch contact met mij op.";
@@ -373,11 +409,10 @@ export async function maakAfstappingPdfBuffer(
     blad.drawImage(beeld, { x, y, width: breedte, height: hoogte });
     tekenAanduidingen(blad, foto, { x, y, breedte, hoogte }, vet);
     for (const [index, regel] of bijschrift.entries()) {
-      if (!regel) continue;
-      blad.drawText(regel, {
+      tekenTekstregel(blad, regel, {
         x: FOTO_MARGE,
         y: y - 15 - index * BIJSCHRIFT_REGEL,
-        size: BIJSCHRIFT_GROOTTE, font: normaal, color: SUB,
+        breedte: inhoudW, size: BIJSCHRIFT_GROOTTE, font: normaal, color: SUB, uitvullen: true,
       });
     }
   }

@@ -137,7 +137,7 @@ if (voorbeeldPad) {
   const langeFoto = {
     ...foto(3),
     omschrijving: [
-      "Test van een langere foto-omschrijving met verwijzingen naar meerdere delen van het paneel.",
+      "Test van een langere foto-omschrijving met verwijzingen naar meerdere delen van het paneel. De bedieningsknop bevindt zich naast de verlichte statusindicator en de rode pijl markeert de positie op het paneel.",
       "A is de bedieningsknop. B is de aanduiding naast de noodstop. De rode pijl wijst de relevante positie op het paneel aan.",
       "De tekst hieronder blijft volledig leesbaar, ook met meerdere zinnen onder de foto.",
     ].join("\n"),
