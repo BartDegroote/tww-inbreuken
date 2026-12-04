@@ -127,9 +127,9 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosTo
     <div className="mt-5 space-y-5">
       <section className={kader} aria-labelledby="ongevalsomschrijving-label">
         <h2 className="text-lg font-bold text-slate-950">
-          <label id="ongevalsomschrijving-label" htmlFor="ongevalsomschrijving">Omschrijving van het ongeval</label>
+          <label id="ongevalsomschrijving-label" htmlFor="ongevalsomschrijving">Verslag afstapping</label>
         </h2>
-        <textarea id="ongevalsomschrijving" rows={5} value={aanvulling.ongevalsomschrijving} maxLength={MAX_ONGEVALSOMSCHRIJVING} onChange={(event) => onWijzig({ ...aanvulling, ongevalsomschrijving: event.target.value })} className={`mt-3 resize-y ${veld}`} />
+        <textarea id="ongevalsomschrijving" rows={9} value={aanvulling.ongevalsomschrijving} maxLength={MAX_ONGEVALSOMSCHRIJVING} onChange={(event) => onWijzig({ ...aanvulling, ongevalsomschrijving: event.target.value })} className={`mt-3 resize-y ${veld}`} />
       </section>
 
       <section className={kader} aria-labelledby="arbeidsmiddel-titel">
