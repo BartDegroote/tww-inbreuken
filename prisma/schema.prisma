@@ -47,6 +47,7 @@ model Afstapping {
   betrokkenOndernemingen Json     @default("[]")
   ontvangenDocumenten  Json       @default("[]")
   andereOpmerkingen    Json       @default("[]")
+  verwijderdOp         DateTime?
   fotos                AfstappingFoto[]
   gebruikerId          String
   gebruiker            Gebruiker  @relation(fields: [gebruikerId], references: [id], onDelete: Cascade)
@@ -54,6 +55,7 @@ model Afstapping {
   gewijzigdOp          DateTime   @updatedAt
 
   @@index([gebruikerId, gewijzigdOp])
+  @@index([gebruikerId, verwijderdOp, gewijzigdOp])
 }
 
 enum AfstappingFotoCategorie {

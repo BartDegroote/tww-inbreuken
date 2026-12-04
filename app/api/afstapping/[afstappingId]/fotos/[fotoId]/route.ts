@@ -25,7 +25,7 @@ export async function GET(_request: Request, { params }: Props) {
 
   const { afstappingId, fotoId } = await params;
   const foto = await prisma.afstappingFoto.findFirst({
-    where: { id: fotoId, afstappingId, afstapping: { gebruikerId: gebruiker.id } },
+    where: { id: fotoId, afstappingId, afstapping: { gebruikerId: gebruiker.id, verwijderdOp: null } },
     select: { data: true, mimeType: true },
   });
   if (!foto) return fout("Foto niet gevonden.", 404);
@@ -98,7 +98,7 @@ export async function POST(request: Request, { params }: Props) {
     const resultaat = await prisma.$transaction(async (transactie) => {
       // Serialiseer uploads per dossier, ook als het dossier in twee tabbladen openstaat.
       const eigenaar = await transactie.afstapping.updateMany({
-        where: { id: afstappingId, gebruikerId: gebruiker.id },
+        where: { id: afstappingId, gebruikerId: gebruiker.id, verwijderdOp: null },
         data: { gewijzigdOp: new Date() },
       });
       if (eigenaar.count === 0) return "niet-gevonden";

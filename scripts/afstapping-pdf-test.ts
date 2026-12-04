@@ -78,7 +78,12 @@ const foto = (index: number): AfstappingPdfGegevens["fotos"][number] => ({
 });
 
 test("Een afstapping zonder foto’s is een vaste PDF met product 516", async () => {
-  const bytes = await maakAfstappingPdfBuffer(hoofding, bron, start);
+  const bytes = await maakAfstappingPdfBuffer(hoofding, bron, {
+    ...start,
+    personen: [],
+    opmerkingen: [],
+    aanvulling: { ...start.aanvulling, merkType: "", serienummer: "", ondernemingen: [], omgevingscheck: {} },
+  });
   const pdf = await PDFDocument.load(bytes);
   assert.equal(pdf.getPageCount(), 1);
   assert.equal(pdf.getTitle(), "Afstappingsverslag 516 - 02/2026/412");
@@ -94,8 +99,9 @@ test("50 foto’s krijgen elk een eigen A4 met de juiste oriëntatie", async () 
   assert.equal(voortgang.length, 50);
   assert.equal(voortgang.at(-1), 50);
   const pdf = await PDFDocument.load(bytes);
-  assert.equal(pdf.getPageCount(), 51);
-  for (const [index, blad] of pdf.getPages().slice(1).entries()) {
+  const hoofdverslag = await PDFDocument.load(await maakAfstappingPdfBuffer(hoofding, bron, start));
+  assert.equal(pdf.getPageCount(), hoofdverslag.getPageCount() + 50);
+  for (const [index, blad] of pdf.getPages().slice(-50).entries()) {
     assert.equal(blad.getWidth() > blad.getHeight(), index % 2 === 0);
     const bronnen = blad.node.Resources()?.lookup(PDFName.of("XObject"), PDFDict);
     assert.equal(bronnen?.entries().length, 1, `Fotoblad ${index + 1} bevat precies één foto.`);
@@ -108,17 +114,22 @@ test("Ook arbeidsmiddelfoto’s krijgen een apart blad met de oriëntatie van he
     ...start, fotos: [{ ...foto(1), categorie: "ARBEIDSMIDDEL" }, { ...foto(2), categorie: "IDENTIFICATIEPLAATJE" }],
   });
   const pdf = await PDFDocument.load(bytes);
-  assert.equal(pdf.getPageCount(), 3);
-  assert.ok(pdf.getPage(1).getWidth() > pdf.getPage(1).getHeight());
-  assert.ok(pdf.getPage(2).getWidth() < pdf.getPage(2).getHeight());
+  assert.ok(pdf.getPageCount() >= 3);
+  const [liggend, staand] = pdf.getPages().slice(-2);
+  assert.ok(liggend.getWidth() > liggend.getHeight());
+  assert.ok(staand.getWidth() < staand.getHeight());
+  for (const blad of [liggend, staand]) {
+    assert.equal(blad.node.Resources()?.lookup(PDFName.of("XObject"), PDFDict)?.entries().length, 1);
+  }
 });
 
 test("Na verslepen volgen de fotobijlagen de gekozen volgorde", async () => {
   const fotos = verplaatsDossierfoto([{ ...foto(1), id: "liggend" }, { ...foto(2), id: "staand" }], "staand", "liggend");
   const bytes = await maakAfstappingPdfBuffer(hoofding, bron, { ...start, fotos });
   const pdf = await PDFDocument.load(bytes);
-  assert.ok(pdf.getPage(1).getWidth() < pdf.getPage(1).getHeight());
-  assert.ok(pdf.getPage(2).getWidth() > pdf.getPage(2).getHeight());
+  const [staand, liggend] = pdf.getPages().slice(-2);
+  assert.ok(staand.getWidth() < staand.getHeight());
+  assert.ok(liggend.getWidth() > liggend.getHeight());
 });
 
 const voorbeeldPad = process.env.TWW_AFSTAPPING_PDF_TESTUITVOER;

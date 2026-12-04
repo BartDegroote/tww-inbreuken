@@ -24,7 +24,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
   if (!id) notFound();
 
   const afstapping = await prisma.afstapping.findFirst({
-    where: { id, gebruikerId: gebruiker.id },
+    where: { id, gebruikerId: gebruiker.id, verwijderdOp: null },
     include: {
       fotos: {
         select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },

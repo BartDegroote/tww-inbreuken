@@ -21,6 +21,7 @@ import {
 import { valideerAfstappingOndernemingen, type AfstappingOnderneming } from "@/lib/afstapping-ondernemingen";
 import { valideerAfstappingPersonen, type AfstappingPersoon } from "@/lib/afstapping-personen";
 import { schrijfAfstappingFotovolgorde } from "@/lib/afstapping-fotovolgorde";
+import { verwerkAfstappingPrullenmand, type PrullenmandOpdracht } from "@/lib/afstapping-prullenmand";
 import { ontsleutelRrn, versleutelRrn } from "@/lib/afstapping-rrn-beveiliging";
 import { vereisGebruiker } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -106,6 +107,16 @@ export async function toonSlachtofferRrn(afstappingId: string): Promise<{ rrn: s
   }
 }
 
+export async function wijzigAfstappingPrullenmand(afstappingId: string, opdracht: PrullenmandOpdracht) {
+  const gebruiker = await vereisGebruiker();
+  const resultaat = await verwerkAfstappingPrullenmand(prisma, gebruiker.id, afstappingId, opdracht);
+  if (resultaat.gelukt) {
+    revalidatePath("/afstapping");
+    revalidatePath("/afstapping/uitvoeren");
+  }
+  return resultaat;
+}
+
 export async function bewaarAfstapping(
   afstappingId: string,
   slachtoffer: Slachtoffergegevens,
@@ -189,7 +200,7 @@ export async function bewaarAfstapping(
       // bewaarde lijst staan en voorkom dat haar afzenders worden verwijderd.
       const [bewaard] = await transactie.$queryRaw<{ ontvangenDocumenten: unknown }[]>`
         SELECT "ontvangenDocumenten" FROM "Afstapping"
-        WHERE id = ${afstappingId} AND "gebruikerId" = ${gebruiker.id}
+        WHERE id = ${afstappingId} AND "gebruikerId" = ${gebruiker.id} AND "verwijderdOp" IS NULL
         FOR UPDATE
       `;
       if (!bewaard) throw new Error("Afstapping niet gevonden.");
@@ -202,7 +213,7 @@ export async function bewaarAfstapping(
     }
 
     const resultaat = await transactie.afstapping.updateMany({
-      where: { id: afstappingId, gebruikerId: gebruiker.id },
+      where: { id: afstappingId, gebruikerId: gebruiker.id, verwijderdOp: null },
       data: {
         slachtofferVoornaam: slachtofferVoornaam || null,
         slachtofferNaam: slachtofferNaam || null,

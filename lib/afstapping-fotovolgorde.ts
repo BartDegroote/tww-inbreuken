@@ -17,7 +17,7 @@ export async function schrijfAfstappingFotovolgorde(
   // Gebruik hetzelfde dossierslot als bij uploads en verwijderen van foto’s.
   const eigenaar = await transactie.$queryRaw<{ id: string }[]>`
     SELECT id FROM "Afstapping"
-    WHERE id = ${afstappingId} AND "gebruikerId" = ${gebruikerId}
+    WHERE id = ${afstappingId} AND "gebruikerId" = ${gebruikerId} AND "verwijderdOp" IS NULL
     FOR UPDATE
   `;
   if (!eigenaar.length) return { fout: "Afstapping niet gevonden." };

@@ -300,6 +300,12 @@ export async function maakAfstappingPdfBuffer(
   onderdeel("Te ondernemen acties", aanvulling.werkgeverGeinformeerd ? "Uitgevoerd" : "Nog uit te voeren");
   tekst("Werkgever informeren over de verplichting van het omstandig verslag en wie het moet opmaken.");
 
+  const afsluiting = "Hebt u vragen, is iets onduidelijk of wilt u feedback geven over deze afstapping of dit verslag? Neem dan gerust per e-mail of telefonisch contact met mij op.";
+  ruimte(34 + wrap(afsluiting, normaal, 10.5).length * 15);
+  cursor -= 14;
+  tekst(afsluiting);
+  tekst("Bart Degroote", { font: vet });
+
   const dossierfotos = gegevens.fotos.filter(({ categorie }) => categorie === "DOSSIER");
   const alleFotos = [...dossierfotos, ...arbeidsmiddelfotos];
   const fotobladen: FotoBlad[] = [];
