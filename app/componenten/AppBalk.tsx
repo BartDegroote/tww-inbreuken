@@ -9,7 +9,7 @@ export default function AppBalk() {
     {
       href: "/inspecties",
       label: "Inspecties",
-      kortLabel: "Inspecties",
+      kortLabel: "Inspect.",
       actief:
         pathname === "/inspecties" ||
         pathname.startsWith(
@@ -27,7 +27,7 @@ export default function AppBalk() {
     {
       href: "/bibliotheek",
       label: "Bibliotheek",
-      kortLabel: "Bibliotheek",
+      kortLabel: "Bib.",
       actief: pathname.startsWith(
         "/bibliotheek",
       ),
@@ -41,9 +41,17 @@ export default function AppBalk() {
       ),
     },
     {
+      href: "/afstapping",
+      label: "Afstapping",
+      kortLabel: "Afstap.",
+      actief: pathname.startsWith(
+        "/afstapping",
+      ),
+    },
+    {
       href: "/instellingen",
       label: "Instellingen",
-      kortLabel: "Instellingen",
+      kortLabel: "Inst.",
       actief: pathname.startsWith(
         "/instellingen",
       ),
@@ -54,7 +62,7 @@ export default function AppBalk() {
     <header className="relative left-1/2 w-[calc(100vw-2rem)] max-w-screen-2xl -translate-x-1/2 rounded-xl border border-white/80 bg-white/85 p-1 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur sm:w-[calc(100vw-3rem)] lg:w-[calc(100vw-4rem)]">
       <nav
         aria-label="Hoofdnavigatie"
-        className="grid grid-cols-5 gap-1 rounded-lg bg-slate-100 p-1"
+        className="grid grid-cols-6 gap-1 rounded-lg bg-slate-100 p-1"
       >
         {tabbladen.map((tabblad) => (
           <Link
@@ -64,13 +72,13 @@ export default function AppBalk() {
             aria-current={
               tabblad.actief ? "page" : undefined
             }
-            className={`flex min-h-10 min-w-0 items-center justify-center rounded-lg px-1 py-2 text-center text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:px-3 sm:text-sm ${
+            className={`flex min-h-10 min-w-0 items-center justify-center overflow-hidden rounded-lg px-1 py-2 text-center text-[10px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:px-3 sm:text-sm ${
               tabblad.actief
                 ? "bg-white text-blue-800 shadow-sm"
                 : "text-slate-600 hover:bg-white/70 hover:text-slate-900"
             }`}
           >
-            <span aria-hidden="true" className="sm:hidden">
+            <span aria-hidden="true" className="max-w-full truncate whitespace-nowrap sm:hidden">
               {tabblad.kortLabel}
             </span>
             <span aria-hidden="true" className="hidden sm:inline">

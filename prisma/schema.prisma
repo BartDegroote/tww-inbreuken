@@ -23,8 +23,53 @@ model Gebruiker {
   geblokkeerdTot             DateTime?
   sessies                    Sessie[]
   inspecties                 Inspectie[]
+  afstappingen               Afstapping[]
   aangemaaktOp               DateTime    @default(now())
   gewijzigdOp                DateTime    @updatedAt
+}
+
+model Afstapping {
+  id                   String     @id @default(cuid())
+  onderneming          String
+  adres                String
+  afstappingsdatum     String
+  flow                 String
+  slachtofferVoornaam  String?
+  slachtofferNaam      String?
+  ongevalsdatum        String?
+  ongevalsomschrijving String     @default("")
+  arbeidsmiddelMerkType String    @default("")
+  arbeidsmiddelSerienummer String @default("")
+  omgevingscheck       Json       @default("{}")
+  werkgeverGeinformeerd Boolean  @default(false)
+  ontmoetePersonen     Json       @default("[]")
+  andereOpmerkingen    Json       @default("[]")
+  fotos                AfstappingFoto[]
+  gebruikerId          String
+  gebruiker            Gebruiker  @relation(fields: [gebruikerId], references: [id], onDelete: Cascade)
+  aangemaaktOp         DateTime   @default(now())
+  gewijzigdOp          DateTime   @updatedAt
+
+  @@index([gebruikerId, gewijzigdOp])
+}
+
+enum AfstappingFotoCategorie {
+  DOSSIER
+  ARBEIDSMIDDEL
+  IDENTIFICATIEPLAATJE
+}
+
+model AfstappingFoto {
+  id           String                  @id
+  afstappingId String
+  afstapping   Afstapping              @relation(fields: [afstappingId], references: [id], onDelete: Cascade)
+  categorie    AfstappingFotoCategorie
+  volgorde     Int                     @default(autoincrement())
+  omschrijving String
+  mimeType     String
+  data         Bytes
+
+  @@index([afstappingId, volgorde])
 }
 
 model Sessie {

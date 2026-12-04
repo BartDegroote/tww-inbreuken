@@ -1,0 +1,223 @@
+"use client";
+
+import { useState } from "react";
+
+import type { AfstappingAanvulling } from "@/app/afstapping/actions";
+import {
+  ARBEIDSMIDDEL_FOTOS,
+  MAX_ARBEIDSMIDDEL_VELD,
+  MAX_DOSSIERFOTOS,
+  MAX_FOTO_OMSCHRIJVING,
+  MAX_ONGEVALSOMSCHRIJVING,
+  type AfstappingFoto,
+  type AfstappingFotoCategorie,
+  type ArbeidsmiddelFotoCategorie,
+} from "@/lib/afstapping-fotos";
+import {
+  MAX_OMGEVINGSNOTITIE,
+  OMGEVINGSFACTOREN,
+  type Omgevingsfactor,
+} from "@/lib/afstapping-omgeving";
+
+export type FotoConcept = AfstappingFoto & { url: string; bestand?: File };
+
+type Props = {
+  adres: string;
+  aanvulling: AfstappingAanvulling;
+  fotos: FotoConcept[];
+  onWijzig: (aanvulling: AfstappingAanvulling) => void;
+  onVoegFotosToe: (bestanden: File[], categorie: AfstappingFotoCategorie) => void;
+  onWijzigBijschrift: (id: string, omschrijving: string) => void;
+  onVerwijderFoto: (id: string) => void;
+};
+
+const kader = "rounded-2xl border border-white bg-white/95 p-4 shadow-[0_14px_45px_rgba(15,23,42,0.07)] sm:p-6";
+const veld = "min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100";
+
+function FotoKiezen({ titel, meervoud, onKies }: {
+  titel: string;
+  meervoud?: boolean;
+  onKies: (bestanden: File[]) => void;
+}) {
+  return (
+    <label className="relative inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-bold text-blue-800 hover:bg-blue-50 focus-within:ring-2 focus-within:ring-blue-500">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 7h4l2-3h6l2 3h4v13H3z" />
+        <circle cx="12" cy="13" r="3" />
+      </svg>
+      {titel}
+      <input
+        type="file"
+        accept="image/*"
+        multiple={meervoud}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        onChange={(event) => {
+          onKies(Array.from(event.currentTarget.files ?? []));
+          event.currentTarget.value = "";
+        }}
+      />
+    </label>
+  );
+}
+
+function FotoAfbeelding({ foto, titel }: { foto: FotoConcept; titel: string }) {
+  return (
+    <a href={foto.url} target="_blank" rel="noreferrer" aria-label={`Open ${titel} op ware grootte`} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-blue-600">
+      {/* Private foto's vereisen de sessiecookie; geen gedeelde afbeeldingsoptimalisatie. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={foto.url} alt={titel} loading="lazy" decoding="async" className="aspect-[4/3] w-full rounded-lg bg-slate-100 object-contain" />
+    </a>
+  );
+}
+
+function VerwijderFoto({ titel, onClick }: { titel: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={`Verwijder ${titel}`} title={`Verwijder ${titel}`} className="grid min-h-10 min-w-10 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-blue-600">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+      </svg>
+    </button>
+  );
+}
+
+export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, onVoegFotosToe, onWijzigBijschrift, onVerwijderFoto }: Props) {
+  const [openNotities, setOpenNotities] = useState<Partial<Record<Omgevingsfactor, boolean>>>({});
+  const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
+
+  function wijzigCheck(sleutel: Omgevingsfactor, wijziging: { gecontroleerd?: boolean; notitie?: string }) {
+    onWijzig({
+      ...aanvulling,
+      omgevingscheck: {
+        ...aanvulling.omgevingscheck,
+        [sleutel]: { gecontroleerd: false, notitie: "", ...aanvulling.omgevingscheck[sleutel], ...wijziging },
+      },
+    });
+  }
+
+  return (
+    <div className="mt-5 space-y-5">
+      <section className={kader} aria-labelledby="ongevalsomschrijving-label">
+        <h2 className="text-lg font-bold text-slate-950">
+          <label id="ongevalsomschrijving-label" htmlFor="ongevalsomschrijving">Omschrijving van het ongeval</label>
+        </h2>
+        <textarea id="ongevalsomschrijving" rows={5} value={aanvulling.ongevalsomschrijving} maxLength={MAX_ONGEVALSOMSCHRIJVING} onChange={(event) => onWijzig({ ...aanvulling, ongevalsomschrijving: event.target.value })} className={`mt-3 resize-y ${veld}`} />
+      </section>
+
+      <section className={kader} aria-labelledby="arbeidsmiddel-titel">
+        <h2 id="arbeidsmiddel-titel" className="text-lg font-bold text-slate-950">Eventueel betrokken arbeidsmiddel</h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-semibold text-slate-700">
+            Merk en type
+            <input maxLength={MAX_ARBEIDSMIDDEL_VELD} value={aanvulling.merkType} onChange={(event) => onWijzig({ ...aanvulling, merkType: event.target.value })} className={`mt-2 font-normal ${veld}`} />
+          </label>
+          <label className="block text-sm font-semibold text-slate-700">
+            Serienummer
+            <input maxLength={MAX_ARBEIDSMIDDEL_VELD} value={aanvulling.serienummer} onChange={(event) => onWijzig({ ...aanvulling, serienummer: event.target.value })} className={`mt-2 font-normal ${veld}`} />
+          </label>
+
+          {(Object.keys(ARBEIDSMIDDEL_FOTOS) as ArbeidsmiddelFotoCategorie[]).map((categorie) => {
+            const titel = ARBEIDSMIDDEL_FOTOS[categorie];
+            const foto = fotos.find((item) => item.categorie === categorie);
+            return (
+              <div key={categorie} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="mb-2 flex min-h-10 items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-800">{titel}</h3>
+                  {foto && <VerwijderFoto titel={titel} onClick={() => onVerwijderFoto(foto.id)} />}
+                </div>
+                {foto
+                  ? <FotoAfbeelding foto={foto} titel={titel} />
+                  : <FotoKiezen titel={`${titel} kiezen`} onKies={(bestanden) => onVoegFotosToe(bestanden, categorie)} />}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className={kader} aria-labelledby="omgeving-titel">
+        <h2 id="omgeving-titel" className="text-lg font-bold text-slate-950">Omgevingsfactoren</h2>
+        <p className="mt-1 text-sm text-slate-600">Vink aan wat je hebt gecontroleerd.</p>
+        <ul className="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200">
+          {OMGEVINGSFACTOREN.map(([sleutel, titel]) => {
+            const punt = aanvulling.omgevingscheck[sleutel];
+            const notitieOpen = openNotities[sleutel] ?? false;
+            const notitieId = `omgeving-notitie-${sleutel}`;
+            return (
+              <li key={sleutel} className="px-3 py-1">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-sm font-semibold text-slate-800">
+                    <input type="checkbox" checked={punt?.gecontroleerd ?? false} onChange={(event) => wijzigCheck(sleutel, { gecontroleerd: event.target.checked })} className="h-4 w-4 shrink-0 accent-blue-700" />
+                    {titel}
+                  </label>
+                  <button type="button" aria-expanded={notitieOpen} aria-controls={notitieId} aria-label={`Notitie bij ${titel.toLowerCase()}${punt?.notitie.trim() ? " (ingevuld)" : ""}`} title="Notitie" onClick={() => setOpenNotities((huidig) => ({ ...huidig, [sleutel]: !notitieOpen }))} className={`relative grid min-h-10 min-w-10 place-items-center rounded-lg border focus-visible:outline-2 focus-visible:outline-blue-600 ${notitieOpen || punt?.notitie.trim() ? "border-blue-200 bg-blue-50 text-blue-700" : "border-transparent text-slate-500 hover:bg-slate-100"}`}>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m15 5 4 4M5 19l4-1L20 7a2.8 2.8 0 0 0-4-4L5 14z" />
+                    </svg>
+                    {punt?.notitie.trim() && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-blue-700" />}
+                  </button>
+                </div>
+                <div id={notitieId} hidden={!notitieOpen} className="pb-2">
+                  <textarea rows={2} aria-label={`Notitie bij ${titel.toLowerCase()}`} value={punt?.notitie ?? ""} maxLength={MAX_OMGEVINGSNOTITIE} onChange={(event) => wijzigCheck(sleutel, { notitie: event.target.value })} className={veld} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className={kader} aria-labelledby="fotodossier-titel">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
+          <div className="min-w-0">
+            <h2 id="fotodossier-titel" className="text-lg font-bold text-slate-950">Fotodossier</h2>
+            <p className="mt-1 text-sm text-slate-700">Foto’s genomen door sociaal inspecteur Bart Degroote</p>
+            <p className="mt-1 break-words text-sm text-slate-600">Locatie: {adres}</p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <span className="text-sm font-semibold text-slate-600">{dossierfotos.length} / {MAX_DOSSIERFOTOS} foto’s</span>
+            {dossierfotos.length < MAX_DOSSIERFOTOS && <FotoKiezen titel="Foto’s toevoegen" meervoud onKies={(bestanden) => onVoegFotosToe(bestanden, "DOSSIER")} />}
+          </div>
+        </div>
+        {dossierfotos.length === 0 ? (
+          <p className="mt-4 rounded-lg border border-dashed border-slate-300 px-3 py-4 text-sm text-slate-600">Nog geen foto’s toegevoegd.</p>
+        ) : (
+          <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {dossierfotos.map((foto, index) => {
+              const titel = `Foto ${index + 1}`;
+              return (
+                <li key={foto.id} className="min-w-0 rounded-xl border border-slate-200 p-3">
+                  <figure>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-800">{titel}</span>
+                      <VerwijderFoto titel={titel} onClick={() => onVerwijderFoto(foto.id)} />
+                    </div>
+                    <FotoAfbeelding foto={foto} titel={titel} />
+                    <figcaption className="mt-2">
+                      <textarea
+                        id={`foto-bijschrift-${foto.id}`}
+                        aria-label={`Omschrijving bij ${titel.toLowerCase()}`}
+                        aria-required="true"
+                        value={foto.omschrijving}
+                        onChange={(event) => onWijzigBijschrift(foto.id, event.target.value)}
+                        maxLength={MAX_FOTO_OMSCHRIJVING}
+                        rows={2}
+                        placeholder="Omschrijving (verplicht)"
+                        className={`resize-y text-slate-600 ${veld}`}
+                      />
+                    </figcaption>
+                  </figure>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+
+      <section className={kader} aria-labelledby="acties-titel">
+        <h2 id="acties-titel" className="text-lg font-bold text-slate-950">Te ondernemen acties</h2>
+        <label className="mt-3 flex min-h-11 items-start gap-3 rounded-xl border border-slate-200 px-3 py-3 text-sm font-medium leading-6 text-slate-800">
+          <input type="checkbox" checked={aanvulling.werkgeverGeinformeerd} onChange={(event) => onWijzig({ ...aanvulling, werkgeverGeinformeerd: event.target.checked })} className="mt-1 h-4 w-4 shrink-0 accent-blue-700" />
+          Werkgever informeren over de verplichting van het omstandig verslag en wie het moet opmaken.
+        </label>
+      </section>
+    </div>
+  );
+}
