@@ -1,7 +1,8 @@
 import {
   AFSTAPPING_PDF_HOOFDING_PAD, maakAfstappingPdfBestandsnaam, maakAfstappingPdfBuffer, type AfstappingPdfGegevens,
 } from "@/lib/afstapping-pdf-export";
-import { ARBEIDSMIDDEL_FOTOS } from "@/lib/afstapping-fotos";
+import { ARBEIDSMIDDEL_FOTOS, MAX_FOTO_BYTES } from "@/lib/afstapping-fotos";
+import { verliesvrijeAfstappingPdfJpeg } from "@/lib/afstapping-pdf-jpeg";
 import { controleerRokenPdfSjabloonIntegriteit, ROKEN_PDF_SJABLOON_PAD } from "@/lib/roken-pdf-export";
 
 import type { FotoConcept } from "./AfstappingDetails";
@@ -30,6 +31,11 @@ async function laadBeeld(foto: FotoConcept) {
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", PDF_JPEG_KWALITEIT));
     if (!jpeg) throw new Error("De foto kon niet worden verwerkt.");
+    if (schaal === 1 && bestand.type === "image/jpeg" && bestand.size <= MAX_FOTO_BYTES) {
+      const bron = await bestand.arrayBuffer().catch(() => null);
+      const origineel = bron && verliesvrijeAfstappingPdfJpeg(new Uint8Array(bron), bitmap.width, bitmap.height, jpeg.size);
+      if (origineel) return { data: origineel, type: "jpg" as const };
+    }
     return { data: new Uint8Array(await jpeg.arrayBuffer()), type: "jpg" as const };
   } finally {
     bitmap.close();
