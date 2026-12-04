@@ -37,6 +37,11 @@ export default async function AfstappingenPagina({ searchParams }: Props) {
                 ? "Zet een dossier terug of verwijder het definitief uit de actieve app."
                 : "Bewaar de kerngegevens, betrokken personen en opmerkingen van een afstapping."}
             </p>
+            {!toonPrullenmand && afstappingen.length > 0 && (
+              <p className="mt-2 text-sm text-slate-600">
+                Naar prullenmand wist het rijksregisternummer meteen. Bij terugzetten komt het nummer niet mee terug.
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <Link href={toonPrullenmand ? "/afstapping" : "/afstapping?prullenmand=1"}

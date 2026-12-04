@@ -322,7 +322,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
           </div>
           <Kaart titel="Ondernemingen" subtitel={ondernemingenMetNaam.length ? `${ondernemingenMetNaam.length} toegevoegd` : "Nog niet ingevuld"} kleur="teal" open={openPaneel === "ondernemingen"} gevuld={ondernemingenMetNaam.length > 0} pictogram="▤" onClick={() => wisselPaneel("ondernemingen")} />
           <Kaart titel="Ontmoete personen" subtitel={naamAantal ? `${naamAantal} toegevoegd` : "Nog niet ingevuld"} kleur="blauw" open={openPaneel === "personen"} gevuld={naamAantal > 0} pictogram="♙" onClick={() => wisselPaneel("personen")} />
-          <Kaart titel="Slachtoffergegevens" subtitel={slachtofferGevuld ? "Gegevens ingevuld" : "Nog niet ingevuld"} kleur="amber" open={openPaneel === "slachtoffer"} gevuld={slachtofferGevuld} pictogram="✚" onClick={() => wisselPaneel("slachtoffer")} />
+          <Kaart titel="Slachtoffer" subtitel={slachtofferGevuld ? "Gegevens ingevuld" : "Nog niet ingevuld"} kleur="amber" open={openPaneel === "slachtoffer"} gevuld={slachtofferGevuld} pictogram="✚" onClick={() => wisselPaneel("slachtoffer")} />
           <Kaart titel="Andere opmerkingen" subtitel={opmerkingenGevuld ? `${opmerkingen.filter((opmerking) => opmerking.tekst.trim()).length} toegevoegd` : "Nog niet ingevuld"} kleur="violet" open={openPaneel === "opmerkingen"} gevuld={opmerkingenGevuld} pictogram="◌" onClick={() => wisselPaneel("opmerkingen")} />
         </div>
 

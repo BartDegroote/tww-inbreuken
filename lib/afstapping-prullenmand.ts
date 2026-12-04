@@ -17,7 +17,7 @@ export async function verwerkAfstappingPrullenmand(
   if (opdracht.soort === "verplaats") {
     const resultaat = await databank.afstapping.updateMany({
       where: { ...identiteit, verwijderdOp: null },
-      data: { verwijderdOp: new Date() },
+      data: { verwijderdOp: new Date(), slachtofferRrnVersleuteld: null },
     });
     return { gelukt: resultaat.count === 1 };
   }
@@ -33,7 +33,7 @@ export async function verwerkAfstappingPrullenmand(
   // De bevestiging geldt alleen voor deze versie van het dossier in de prullenmand.
   const where = { ...identiteit, verwijderdOp };
   const resultaat = opdracht.soort === "herstel"
-    ? await databank.afstapping.updateMany({ where, data: { verwijderdOp: null } })
+    ? await databank.afstapping.updateMany({ where, data: { verwijderdOp: null, slachtofferRrnVersleuteld: null } })
     : await databank.afstapping.deleteMany({ where }); // De databank wist de gekoppelde foto’s mee.
   return { gelukt: resultaat.count === 1 };
 }
