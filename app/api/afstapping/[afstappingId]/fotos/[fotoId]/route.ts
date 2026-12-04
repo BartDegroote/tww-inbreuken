@@ -3,9 +3,11 @@ import {
   FOTO_ID_PATROON,
   herkenFotoType,
   leesFotoMarkeringen,
+  leesFotoPijlen,
   MAX_DOSSIERFOTOS,
   MAX_FOTO_BYTES,
   MAX_FOTO_OMSCHRIJVING,
+  type FotoPijl,
 } from "@/lib/afstapping-fotos";
 import { huidigeGebruiker } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -69,6 +71,16 @@ export async function POST(request: Request, { params }: Props) {
     try { return leesFotoMarkeringen(JSON.parse(markeringenTekst)); } catch { return null; }
   })();
   if (!markeringen) return fout("Ongeldige fotomarkeringen.", 400);
+  const pijlenTekst = formulier?.get("pijlen");
+  let pijlen: FotoPijl[] | undefined;
+  if (pijlenTekst != null) {
+    if (typeof pijlenTekst !== "string" || pijlenTekst.length > 10_000) return fout("Ongeldige fotopijlen.", 400);
+    try {
+      const waarde = leesFotoPijlen(JSON.parse(pijlenTekst));
+      if (!waarde) return fout("Ongeldige fotopijlen.", 400);
+      pijlen = waarde;
+    } catch { return fout("Ongeldige fotopijlen.", 400); }
+  }
   const omschrijving = categorie === "DOSSIER"
     ? (typeof tekst === "string" ? tekst.trim() : "")
     : ARBEIDSMIDDEL_FOTOS[categorie];
@@ -98,7 +110,7 @@ export async function POST(request: Request, { params }: Props) {
       // Na een onderbroken antwoord kan dezelfde upload veilig nog eens worden ingediend.
       if (bestaand) {
         if (bestaand.afstappingId !== afstappingId || bestaand.categorie !== categorie) return "conflict";
-        await transactie.afstappingFoto.update({ where: { id: fotoId }, data: { omschrijving, markeringen } });
+        await transactie.afstappingFoto.update({ where: { id: fotoId }, data: { omschrijving, markeringen, ...(pijlen !== undefined && { pijlen }) } });
         return "bewaard";
       }
 
@@ -106,7 +118,7 @@ export async function POST(request: Request, { params }: Props) {
       if (aantal >= (categorie === "DOSSIER" ? MAX_DOSSIERFOTOS : 1)) return "vol";
 
       await transactie.afstappingFoto.create({
-        data: { id: fotoId, afstappingId, categorie, omschrijving, markeringen, mimeType, data },
+        data: { id: fotoId, afstappingId, categorie, omschrijving, markeringen, pijlen: pijlen ?? [], mimeType, data },
         select: { id: true },
       });
       return "bewaard";

@@ -21,7 +21,6 @@ export default function OndernemingenPaneel({ ondernemingen, gekoppeldeIds, onWi
     onWijzig([...ondernemingen, {
       id: crypto.randomUUID(),
       naam: "",
-      zetelAdres: "",
       kbo: "",
       contactgegevens: "",
       werkgeverSlachtoffer: false,
@@ -55,7 +54,7 @@ export default function OndernemingenPaneel({ ondernemingen, gekoppeldeIds, onWi
                 </button>
               </div>
               {gekoppeld && <p id={hintId} className="mb-3 text-xs text-slate-600">Ontkoppel eerst de gekoppelde personen om deze onderneming te verwijderen.</p>}
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
                 <label className="min-w-0 text-sm font-semibold text-slate-700">
                   Naam onderneming
                   <input value={item.naam} onChange={(event) => wijzig(item.id, { naam: event.target.value })} maxLength={200} className={veld} />
@@ -64,34 +63,32 @@ export default function OndernemingenPaneel({ ondernemingen, gekoppeldeIds, onWi
                   KBO-nummer
                   <input value={item.kbo} inputMode="numeric" placeholder="0000.000.000" onChange={(event) => wijzig(item.id, { kbo: formatteerAfstappingKbo(event.target.value) })} className={veld} />
                 </label>
-                <label className="min-w-0 text-sm font-semibold text-slate-700">
-                  Adres maatschappelijke zetel
-                  <textarea rows={2} value={item.zetelAdres} onChange={(event) => wijzig(item.id, { zetelAdres: event.target.value })} maxLength={300} className={veld} />
-                </label>
-                <label className="min-w-0 text-sm font-semibold text-slate-700">
-                  Contactgegevens <span className="font-normal text-slate-500">(optioneel)</span>
-                  <textarea rows={2} value={item.contactgegevens} onChange={(event) => wijzig(item.id, { contactgegevens: event.target.value })} maxLength={1000} placeholder="Contactpersoon, telefoon of e-mail" className={veld} />
-                </label>
               </div>
-              <fieldset className="mt-3 min-w-0 rounded-lg bg-teal-50/60 px-3 pb-3">
-                <legend className="px-1 text-sm font-bold text-teal-950">Hoedanigheid</legend>
-                <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
-                  <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700">
+              <fieldset className="mt-3 min-w-0 border-t border-teal-100 pt-2">
+                <legend className="pr-2 text-sm font-bold text-slate-800">Hoedanigheid</legend>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-2.5 text-sm font-semibold ${item.werkgeverSlachtoffer ? "border-teal-300 bg-teal-50 text-teal-950" : "border-slate-200 text-slate-700"}`}>
                     <input type="checkbox" checked={item.werkgeverSlachtoffer} onChange={(event) => wijzig(item.id, { werkgeverSlachtoffer: event.target.checked })} className="h-4 w-4 accent-teal-700" />
                     Werkgever slachtoffer
                   </label>
-                  <label className="min-w-0 text-sm font-semibold text-slate-700">
-                    {item.werkgeverSlachtoffer ? "Bijkomende hoedanigheid" : "Andere hoedanigheid"}
+                  <label className="w-full min-w-0 sm:w-auto">
+                    <span className="sr-only">Andere hoedanigheid</span>
                     <select value={item.andereHoedanigheid} onChange={(event) => {
                       const keuze = ANDERE_HOEDANIGHEDEN.find(([code]) => code === event.target.value)?.[0] ?? "";
                       wijzig(item.id, { andereHoedanigheid: keuze });
-                    }} className={veld}>
-                      <option value="">Geen</option>
+                    }} className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-sm text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100">
+                      <option value="">{item.werkgeverSlachtoffer ? "Geen bijkomende hoedanigheid" : "Kies een andere hoedanigheid"}</option>
                       {ANDERE_HOEDANIGHEDEN.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
                     </select>
                   </label>
                 </div>
               </fieldset>
+              <details className="mt-3 border-t border-teal-100 pt-2">
+                <summary className="w-fit cursor-pointer py-1 text-sm font-semibold text-slate-700">
+                  Contactgegevens <span className="font-normal text-slate-500">{item.contactgegevens.trim() ? "(ingevuld)" : "(optioneel)"}</span>
+                </summary>
+                <textarea aria-label="Contactgegevens" rows={2} value={item.contactgegevens} onChange={(event) => wijzig(item.id, { contactgegevens: event.target.value })} maxLength={1000} placeholder="Contactpersoon, telefoon of e-mail" className={veld} />
+              </details>
             </section>
           );
         })}

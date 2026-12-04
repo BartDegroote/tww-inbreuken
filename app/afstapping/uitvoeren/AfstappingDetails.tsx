@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { AfstappingAanvulling } from "@/app/afstapping/actions";
 import {
@@ -13,6 +13,7 @@ import {
   type AfstappingFotoCategorie,
   type ArbeidsmiddelFotoCategorie,
   type FotoMarkering,
+  type FotoPijl,
 } from "@/lib/afstapping-fotos";
 import {
   MAX_OMGEVINGSNOTITIE,
@@ -28,10 +29,11 @@ type Props = {
   adres: string;
   aanvulling: AfstappingAanvulling;
   fotos: FotoConcept[];
+  kanFotosToevoegen: boolean;
   onWijzig: (aanvulling: AfstappingAanvulling) => void;
   onVoegFotosToe: (bestanden: File[], categorie: AfstappingFotoCategorie) => void;
   onWijzigBijschrift: (id: string, omschrijving: string) => void;
-  onWijzigMarkeringen: (id: string, markeringen: FotoMarkering[]) => void;
+  onWijzigMarkeringen: (id: string, markeringen: FotoMarkering[], pijlen: FotoPijl[]) => void;
   onVerwijderFoto: (id: string) => void;
 };
 
@@ -67,9 +69,9 @@ function FotoKiezen({ titel, meervoud, onKies }: {
 function FotoAfbeelding({ foto, titel, onMarkeren }: { foto: FotoConcept; titel: string; onMarkeren: () => void }) {
   return (
     <button type="button" onClick={onMarkeren} aria-label={`${titel} openen en markeren`} className="relative block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-blue-600">
-      <AfstappingFotoBeeld key={foto.url} url={foto.url} titel={titel} markeringen={foto.markeringen} />
+      <AfstappingFotoBeeld key={foto.url} url={foto.url} titel={titel} markeringen={foto.markeringen} pijlen={foto.pijlen} />
       <span className="pointer-events-none absolute bottom-2 right-2 rounded-md border border-slate-200 bg-white/95 px-2 py-1 text-xs font-bold text-slate-800 shadow-sm">
-        A–F
+        A–F · ↗
       </span>
     </button>
   );
@@ -85,10 +87,14 @@ function VerwijderFoto({ titel, onClick }: { titel: string; onClick: () => void 
   );
 }
 
-export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, onVoegFotosToe, onWijzigBijschrift, onWijzigMarkeringen, onVerwijderFoto }: Props) {
+export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosToevoegen, onWijzig, onVoegFotosToe, onWijzigBijschrift, onWijzigMarkeringen, onVerwijderFoto }: Props) {
   const [openNotities, setOpenNotities] = useState<Partial<Record<Omgevingsfactor, boolean>>>({});
   const [teMarkeren, setTeMarkeren] = useState<{ id: string; titel: string } | null>(null);
   const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
+  const [sleepActief, setSleepActief] = useState(false);
+  const sleepDiepte = useRef(0);
+  const ruimteVoorFotos = dossierfotos.length < MAX_DOSSIERFOTOS;
+  const kanNeerzetten = ruimteVoorFotos && kanFotosToevoegen;
   const fotoInEditor = teMarkeren ? fotos.find(({ id }) => id === teMarkeren.id) : undefined;
 
   function wijzigCheck(sleutel: Omgevingsfactor, wijziging: { gecontroleerd?: boolean; notitie?: string }) {
@@ -171,7 +177,31 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, 
         </ul>
       </section>
 
-      <section className={kader} aria-labelledby="fotodossier-titel">
+      <section
+        className={`${kader} transition-shadow ${sleepActief && kanNeerzetten ? "ring-2 ring-blue-500" : ""}`}
+        aria-labelledby="fotodossier-titel"
+        onDragEnter={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          sleepDiepte.current++;
+          setSleepActief(true);
+        }}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = kanNeerzetten ? "copy" : "none";
+        }}
+        onDragLeave={() => {
+          sleepDiepte.current = Math.max(0, sleepDiepte.current - 1);
+          if (!sleepDiepte.current) setSleepActief(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          sleepDiepte.current = 0;
+          setSleepActief(false);
+          if (kanFotosToevoegen) onVoegFotosToe(Array.from(event.dataTransfer.files), "DOSSIER");
+        }}
+      >
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
           <div className="min-w-0">
             <h2 id="fotodossier-titel" className="text-lg font-bold text-slate-950">Fotodossier</h2>
@@ -180,12 +210,18 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, 
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <span className="text-sm font-semibold text-slate-600">{dossierfotos.length} / {MAX_DOSSIERFOTOS} foto’s</span>
-            {dossierfotos.length < MAX_DOSSIERFOTOS && <FotoKiezen titel="Foto’s toevoegen" meervoud onKies={(bestanden) => onVoegFotosToe(bestanden, "DOSSIER")} />}
+            {ruimteVoorFotos && <FotoKiezen titel="Foto’s toevoegen" meervoud onKies={(bestanden) => onVoegFotosToe(bestanden, "DOSSIER")} />}
           </div>
         </div>
-        {dossierfotos.length === 0 ? (
-          <p className="mt-4 rounded-lg border border-dashed border-slate-300 px-3 py-4 text-sm text-slate-600">Nog geen foto’s toegevoegd.</p>
-        ) : (
+        {ruimteVoorFotos && (
+          <div className={`mt-4 flex items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-3 text-center text-sm ${sleepActief && kanNeerzetten ? "border-blue-600 bg-blue-50 font-semibold text-blue-900" : "border-slate-300 text-slate-600"}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+            </svg>
+            {sleepActief && kanNeerzetten ? "Laat de foto’s hier los" : "Sleep één of meer foto’s naar het fotodossier"}
+          </div>
+        )}
+        {dossierfotos.length > 0 && (
           <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {dossierfotos.map((foto, index) => {
               const titel = `Foto ${index + 1}`;
@@ -231,9 +267,10 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, onWijzig, 
           url={fotoInEditor.url}
           titel={teMarkeren.titel}
           markeringen={fotoInEditor.markeringen}
+          pijlen={fotoInEditor.pijlen}
           onSluiten={() => setTeMarkeren(null)}
-          onToepassen={(markeringen) => {
-            onWijzigMarkeringen(fotoInEditor.id, markeringen);
+          onToepassen={(markeringen, pijlen) => {
+            onWijzigMarkeringen(fotoInEditor.id, markeringen, pijlen);
             setTeMarkeren(null);
           }}
         />

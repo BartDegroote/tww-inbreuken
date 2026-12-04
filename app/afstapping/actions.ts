@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import {
   FOTO_ID_PATROON,
   leesFotoMarkeringen,
+  leesFotoPijlen,
   MAX_ARBEIDSMIDDEL_VELD,
   MAX_DOSSIERFOTOS,
   MAX_FOTO_OMSCHRIJVING,
@@ -151,16 +152,17 @@ export async function bewaarAfstapping(
     serienummer.length > MAX_ARBEIDSMIDDEL_VELD
   ) throw new Error("Controleer de ongevalsomschrijving en de arbeidsmiddelgegevens.");
 
-  const fotogegevens = fotoWijzigingen.map(({ id, omschrijving, markeringen }) => ({
+  const fotogegevens = fotoWijzigingen.map(({ id, omschrijving, markeringen, pijlen }) => ({
     id,
     omschrijving: omschrijving?.trim(),
     markeringen: leesFotoMarkeringen(markeringen),
+    pijlen: pijlen === undefined ? undefined : leesFotoPijlen(pijlen),
   }));
   if (
     fotogegevens.length > MAX_DOSSIERFOTOS + 2 || verwijderdeFotoIds.length > MAX_DOSSIERFOTOS + 2 ||
     verwijderdeFotoIds.some((id) => !FOTO_ID_PATROON.test(id)) ||
-    fotogegevens.some(({ id, omschrijving, markeringen }) =>
-      !FOTO_ID_PATROON.test(id) || !markeringen ||
+    fotogegevens.some(({ id, omschrijving, markeringen, pijlen }) =>
+      !FOTO_ID_PATROON.test(id) || !markeringen || pijlen === null ||
       (omschrijving !== undefined && (!omschrijving || omschrijving.length > MAX_FOTO_OMSCHRIJVING)))
   ) throw new Error("Controleer de foto’s en hun bijschriften en markeringen.");
 
@@ -196,10 +198,10 @@ export async function bewaarAfstapping(
       });
     }
     if (fotogegevens.length > 0) {
-      await Promise.all(fotogegevens.map(({ id, omschrijving, markeringen }) =>
+      await Promise.all(fotogegevens.map(({ id, omschrijving, markeringen, pijlen }) =>
         transactie.afstappingFoto.updateMany({
           where: { id, afstappingId, ...(omschrijving !== undefined && { categorie: "DOSSIER" }) },
-          data: { omschrijving, markeringen: markeringen ?? [] },
+          data: { omschrijving, markeringen: markeringen ?? [], ...(pijlen != null && { pijlen }) },
         }),
       ));
     }

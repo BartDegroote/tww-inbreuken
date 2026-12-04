@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import AppBalk from "@/app/componenten/AppBalk";
-import { leesFotoMarkeringen } from "@/lib/afstapping-fotos";
+import { leesFotoMarkeringen, leesFotoPijlen } from "@/lib/afstapping-fotos";
 import { leesOmgevingscheck } from "@/lib/afstapping-omgeving";
 import { leesAfstappingOndernemingen } from "@/lib/afstapping-ondernemingen";
 import { leesAfstappingPersonen } from "@/lib/afstapping-personen";
@@ -26,7 +26,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
     where: { id, gebruikerId: gebruiker.id },
     include: {
       fotos: {
-        select: { id: true, categorie: true, omschrijving: true, markeringen: true },
+        select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },
         orderBy: { volgorde: "asc" },
       },
     },
@@ -64,7 +64,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
             werkgeverGeinformeerd: afstapping.werkgeverGeinformeerd,
             ondernemingen: leesAfstappingOndernemingen(afstapping.betrokkenOndernemingen),
           }}
-          initieleFotos={afstapping.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [] }))}
+          initieleFotos={afstapping.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [], pijlen: leesFotoPijlen(foto.pijlen) ?? [] }))}
           heeftSlachtofferRrn={Boolean(afstapping.slachtofferRrnVersleuteld)}
           rrnOpslagIngeschakeld={rrnOpslagBeschikbaar()}
           initieelSlachtoffer={{

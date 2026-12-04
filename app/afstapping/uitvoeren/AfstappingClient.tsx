@@ -11,6 +11,7 @@ import {
 import {
   afstappingFotoUrl,
   ARBEIDSMIDDEL_FOTOS,
+  isAfstappingFotobestand,
   MAX_DOSSIERFOTOS,
   type AfstappingFoto,
   type AfstappingFotoCategorie,
@@ -40,7 +41,7 @@ type Paneel = "personen" | "slachtoffer" | "opmerkingen" | "ondernemingen";
 const persoonVeld = "mt-2 min-h-11 w-full min-w-0 rounded-lg border border-blue-200 bg-white px-3 py-2 text-base font-normal outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100";
 
 function fotoMetaSleutel(foto: AfstappingFoto) {
-  return JSON.stringify([foto.omschrijving.trim(), foto.markeringen]);
+  return JSON.stringify([foto.omschrijving.trim(), foto.markeringen, foto.pijlen]);
 }
 
 function nieuwId(prefix: string): string {
@@ -125,14 +126,18 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
   }
 
   function voegFotosToe(bestanden: File[], categorie: AfstappingFotoCategorie) {
-    if (bestanden.length === 0) return;
+    if (aanHetOpslaan.current || bestanden.length === 0) return;
     setMelding("");
+    const fotobestanden = bestanden.filter(isAfstappingFotobestand);
     const ruimte = categorie === "DOSSIER"
       ? MAX_DOSSIERFOTOS - fotos.filter((foto) => foto.categorie === "DOSSIER").length
       : fotos.some((foto) => foto.categorie === categorie) ? 0 : 1;
-    setFout(bestanden.length > ruimte ? `Er passen nog ${ruimte} foto’s in deze selectie.` : "");
+    const meldingen: string[] = [];
+    if (fotobestanden.length < bestanden.length) meldingen.push("Niet-ondersteunde bestanden zijn overgeslagen. Kies een foto, bijvoorbeeld JPG, PNG of WebP.");
+    if (fotobestanden.length > ruimte) meldingen.push(`Er passen nog ${ruimte} extra foto’s.`);
+    setFout(meldingen.join(" "));
 
-    const toegevoegd = bestanden.slice(0, ruimte).map((bestand) => {
+    const toegevoegd = fotobestanden.slice(0, ruimte).map((bestand) => {
       const url = URL.createObjectURL(bestand);
       lokaleUrls.current.add(url);
       return {
@@ -140,6 +145,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
         categorie,
         omschrijving: categorie === "DOSSIER" ? "" : ARBEIDSMIDDEL_FOTOS[categorie],
         markeringen: [],
+        pijlen: [],
         url,
         bestand,
       };
@@ -181,10 +187,11 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
     setFout("");
     try {
       const aangepasteFotos = fotos.filter((foto) => !foto.bestand && bewaardeFotoMeta.current.get(foto.id) !== fotoMetaSleutel(foto));
-      const fotoWijzigingen: AfstappingFotoWijziging[] = aangepasteFotos.map(({ id, omschrijving, categorie, markeringen }) => ({
+      const fotoWijzigingen: AfstappingFotoWijziging[] = aangepasteFotos.map(({ id, omschrijving, categorie, markeringen, pijlen }) => ({
         id,
         ...(categorie === "DOSSIER" && { omschrijving: omschrijving.trim() }),
         markeringen,
+        pijlen,
       }));
       const resultaat = await bewaarAfstapping(afstapping.id, slachtoffer, personen, opmerkingen, aanvulling, fotoWijzigingen, [...verwijderdeFotoIds.current]);
       if (resultaat?.fout) {
@@ -337,15 +344,16 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
         adres={afstapping.adres}
         aanvulling={aanvulling}
         fotos={fotos}
+        kanFotosToevoegen={!bezig}
         onWijzig={setAanvulling}
         onVoegFotosToe={voegFotosToe}
         onWijzigBijschrift={(id, omschrijving) =>
           setFotos((huidig) => huidig.map((foto) => foto.id === id ? { ...foto, omschrijving } : foto))
         }
-        onWijzigMarkeringen={(id, markeringen) => {
+        onWijzigMarkeringen={(id, markeringen, pijlen) => {
           setMelding("");
           setFout("");
-          setFotos((huidig) => huidig.map((foto) => foto.id === id ? { ...foto, markeringen } : foto));
+          setFotos((huidig) => huidig.map((foto) => foto.id === id ? { ...foto, markeringen, pijlen } : foto));
         }}
         onVerwijderFoto={verwijderFoto}
       />

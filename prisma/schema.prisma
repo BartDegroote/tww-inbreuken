@@ -69,6 +69,7 @@ model AfstappingFoto {
   volgorde     Int                     @default(autoincrement())
   omschrijving String
   markeringen  Json                    @default("[]")
+  pijlen       Json                    @default("[]")
   mimeType     String
   data         Bytes
 

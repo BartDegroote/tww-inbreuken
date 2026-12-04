@@ -1,0 +1,1 @@
+ALTER TABLE "AfstappingFoto" ADD COLUMN "pijlen" JSONB NOT NULL DEFAULT '[]';

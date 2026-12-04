@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { leesFotoMarkeringen } from "../lib/afstapping-fotos";
-import { formatteerAfstappingKbo, valideerAfstappingOndernemingen, type AfstappingOnderneming } from "../lib/afstapping-ondernemingen";
+import { isAfstappingFotobestand, leesFotoMarkeringen, leesFotoPijl, leesFotoPijlen } from "../lib/afstapping-fotos";
+import {
+  formatteerAfstappingKbo, valideerAfstappingOndernemingen, type AfstappingOnderneming,
+} from "../lib/afstapping-ondernemingen";
 import { formatteerNaamVoorAfstappingExport, leesAfstappingPersonen, valideerAfstappingPersonen } from "../lib/afstapping-personen";
 import { formatteerRrn, normaliseerRrn } from "../lib/rijksregisternummer";
 
@@ -25,7 +27,6 @@ const kbo = kboBasis + String(97 - Number(kboBasis) % 97).padStart(2, "0");
 const bedrijf: AfstappingOnderneming = {
   id: "onderneming-test",
   naam: "Testonderneming",
-  zetelAdres: "Voorbeeldstraat 1",
   kbo: formatteerAfstappingKbo(kbo),
   contactgegevens: "",
   werkgeverSlachtoffer: true,
@@ -56,4 +57,29 @@ test("Iedere fotomarkering heeft een unieke letter A–F en relatieve coördinat
   assert.equal(leesFotoMarkeringen([{ ...eerste, letter: "G" }]), null);
   assert.equal(leesFotoMarkeringen([{ ...eerste, x: -0.01 }]), null);
   assert.equal(leesFotoMarkeringen([{ ...eerste, y: Number.NaN }]), null);
+});
+
+test("Een onderneming heeft geen adres meer nodig; een oud adres blijft behouden", () => {
+  assert.deepEqual(valideerAfstappingOndernemingen([bedrijf]), { ondernemingen: [{ ...bedrijf, kbo }] });
+  const bestaand = { ...bedrijf, zetelAdres: "Voorbeeldstraat 1, 9000 Gent" };
+  assert.deepEqual(valideerAfstappingOndernemingen([bestaand]), { ondernemingen: [{ ...bestaand, kbo }] });
+});
+
+test("Een gesleepte foto wordt herkend zonder dat andere bestanden mee worden toegevoegd", () => {
+  assert.equal(isAfstappingFotobestand({ name: "test.JPG", type: "image/jpeg", size: 10 }), true);
+  assert.equal(isAfstappingFotobestand({ name: "test.HEIC", type: "", size: 10 }), true);
+  assert.equal(isAfstappingFotobestand({ name: "test.JPG", type: "application/pdf", size: 10 }), false);
+  assert.equal(isAfstappingFotobestand({ name: "Testmap", type: "", size: 0 }), false);
+  assert.equal(isAfstappingFotobestand({ name: "test.svg", type: "image/svg+xml", size: 10 }), false);
+});
+
+test("Een pijl houdt richting en wijst alleen op een geldig punt in de foto", () => {
+  const pijl = { begin: { x: 0.1, y: 0.1 }, einde: { x: 0.7, y: 0.8 } };
+  assert.deepEqual(leesFotoPijl(pijl), pijl);
+  assert.equal(leesFotoPijl({ begin: pijl.begin, einde: pijl.begin }), null);
+  assert.equal(leesFotoPijl({ ...pijl, einde: { x: 1.1, y: 0.4 } }), null);
+  assert.equal(leesFotoPijl({}), null);
+  assert.deepEqual(leesFotoPijlen([pijl, pijl]), [pijl, pijl]);
+  assert.deepEqual(leesFotoPijlen([]), []);
+  assert.equal(leesFotoPijlen(Array(51).fill(pijl)), null);
 });

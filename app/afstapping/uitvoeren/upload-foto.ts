@@ -39,6 +39,7 @@ export async function uploadAfstappingFoto(afstappingId: string, foto: FotoConce
   formulier.set("categorie", foto.categorie);
   formulier.set("omschrijving", foto.omschrijving);
   formulier.set("markeringen", JSON.stringify(foto.markeringen));
+  formulier.set("pijlen", JSON.stringify(foto.pijlen));
 
   const antwoord = await fetch(afstappingFotoUrl(afstappingId, foto.id), { method: "POST", body: formulier });
   if (!antwoord.ok) {

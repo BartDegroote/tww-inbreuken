@@ -12,19 +12,51 @@ export const ARBEIDSMIDDEL_FOTOS = {
 export type ArbeidsmiddelFotoCategorie = keyof typeof ARBEIDSMIDDEL_FOTOS;
 export type AfstappingFotoCategorie = "DOSSIER" | ArbeidsmiddelFotoCategorie;
 export const FOTO_LETTERS = ["A", "B", "C", "D", "E", "F"] as const;
+export const MAX_FOTO_PIJLEN = 50;
 export type FotoLetter = (typeof FOTO_LETTERS)[number];
 export type FotoMarkering = { letter: FotoLetter; x: number; y: number };
+export type FotoPunt = { x: number; y: number };
+export type FotoPijl = { begin: FotoPunt; einde: FotoPunt };
 export type AfstappingFoto = {
   id: string;
   categorie: AfstappingFotoCategorie;
   omschrijving: string;
   markeringen: FotoMarkering[];
+  pijlen: FotoPijl[];
 };
 
-export type AfstappingFotoWijziging = { id: string; omschrijving?: string; markeringen: FotoMarkering[] };
+export type AfstappingFotoWijziging = { id: string; omschrijving?: string; markeringen: FotoMarkering[]; pijlen?: FotoPijl[] };
 
 export function isFotoLetter(waarde: unknown): waarde is FotoLetter {
   return FOTO_LETTERS.some((letter) => letter === waarde);
+}
+
+function leesFotoPunt(waarde: unknown): FotoPunt | null {
+  if (!waarde || typeof waarde !== "object") return null;
+  const { x, y } = waarde as Record<string, unknown>;
+  if (typeof x !== "number" || !Number.isFinite(x) || x < 0 || x > 1 ||
+    typeof y !== "number" || !Number.isFinite(y) || y < 0 || y > 1) return null;
+  return { x, y };
+}
+
+export function leesFotoPijl(waarde: unknown): FotoPijl | null {
+  if (!waarde || typeof waarde !== "object") return null;
+  const { begin, einde } = waarde as Record<string, unknown>;
+  const start = leesFotoPunt(begin);
+  const punt = leesFotoPunt(einde);
+  if (!start || !punt || Math.hypot(start.x - punt.x, start.y - punt.y) < 0.02) return null;
+  return { begin: start, einde: punt };
+}
+
+export function leesFotoPijlen(waarde: unknown): FotoPijl[] | null {
+  if (!Array.isArray(waarde) || waarde.length > MAX_FOTO_PIJLEN) return null;
+  const resultaat: FotoPijl[] = [];
+  for (const item of waarde) {
+    const pijl = leesFotoPijl(item);
+    if (!pijl) return null;
+    resultaat.push(pijl);
+  }
+  return resultaat;
 }
 
 export function leesFotoMarkeringen(waarde: unknown): FotoMarkering[] | null {
@@ -45,6 +77,12 @@ export function leesFotoMarkeringen(waarde: unknown): FotoMarkering[] | null {
 
 export const FOTO_ID_PATROON = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const FOTO_MIMETYPES = ["image/jpeg", "image/png", "image/webp"];
+
+export function isAfstappingFotobestand({ name, type, size }: Pick<File, "name" | "type" | "size">): boolean {
+  if (size === 0 || type === "image/svg+xml") return false;
+  if (type.startsWith("image/")) return true;
+  return (!type || type === "application/octet-stream") && /\.(avif|bmp|gif|heic|heif|jpe?g|png|tiff?|webp)$/i.test(name);
+}
 
 export function herkenFotoType(data: Uint8Array): string | null {
   const begintMet = (bytes: number[], offset = 0) =>

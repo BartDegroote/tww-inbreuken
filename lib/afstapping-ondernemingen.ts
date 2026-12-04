@@ -10,7 +10,7 @@ export type AndereHoedanigheid = (typeof ANDERE_HOEDANIGHEDEN)[number][0] | "";
 export type AfstappingOnderneming = {
   id: string;
   naam: string;
-  zetelAdres: string;
+  zetelAdres?: string; // Alleen behouden voor dossiers waarin eerder een adres werd ingevoerd.
   kbo: string;
   contactgegevens: string;
   werkgeverSlachtoffer: boolean;
@@ -27,11 +27,14 @@ export function leesAfstappingOndernemingen(waarde: unknown): AfstappingOndernem
     if (!item || typeof item !== "object") return [];
     const { id, naam, zetelAdres, kbo, contactgegevens, werkgeverSlachtoffer, andereHoedanigheid } = item;
     if (
-      typeof id !== "string" || typeof naam !== "string" || typeof zetelAdres !== "string" ||
+      typeof id !== "string" || typeof naam !== "string" ||
       typeof kbo !== "string" || typeof contactgegevens !== "string" ||
       typeof werkgeverSlachtoffer !== "boolean" || !isAndereHoedanigheid(andereHoedanigheid)
     ) return [];
-    return [{ id, naam, zetelAdres, kbo, contactgegevens, werkgeverSlachtoffer, andereHoedanigheid }];
+    return [{
+      id, naam, kbo, contactgegevens, werkgeverSlachtoffer, andereHoedanigheid,
+      ...(typeof zetelAdres === "string" && { zetelAdres }),
+    }];
   });
 }
 
@@ -57,21 +60,20 @@ export function valideerAfstappingOndernemingen(waarde: unknown): { onderneminge
   const nummers = new Set<string>();
   for (const [index, item] of gelezen.entries()) {
     const naam = item.naam.trim();
-    const zetelAdres = item.zetelAdres.trim();
     const contactgegevens = item.contactgegevens.trim();
-    if (!naam && !zetelAdres && !item.kbo.trim() && !contactgegevens && !item.werkgeverSlachtoffer && !item.andereHoedanigheid) continue;
+    if (!naam && !item.kbo.trim() && !contactgegevens && !item.werkgeverSlachtoffer && !item.andereHoedanigheid) continue;
 
     const prefix = naam ? `Onderneming ${index + 1} (${naam})` : `Onderneming ${index + 1}`;
     const kbo = normaliseerKbo(item.kbo.trim());
-    if (!naam || !zetelAdres || !kbo) return { fout: `${prefix}: vul een naam, het adres van de maatschappelijke zetel en een geldig KBO-nummer in.` };
+    if (!naam || !kbo) return { fout: `${prefix}: vul een naam en een geldig KBO-nummer in.` };
     if (!item.werkgeverSlachtoffer && !item.andereHoedanigheid) return { fout: `${prefix}: kies minstens één hoedanigheid.` };
-    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(item.id) || ids.has(item.id) || naam.length > 200 || zetelAdres.length > 300 || contactgegevens.length > 1000) {
+    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(item.id) || ids.has(item.id) || naam.length > 200 || (item.zetelAdres?.length ?? 0) > 300 || contactgegevens.length > 1000) {
       return { fout: `${prefix}: controleer de ingevoerde gegevens.` };
     }
     if (nummers.has(kbo)) return { fout: `${prefix}: dit KBO-nummer is al toegevoegd. Duid beide hoedanigheden bij dezelfde onderneming aan.` };
     ids.add(item.id);
     nummers.add(kbo);
-    ondernemingen.push({ ...item, naam, zetelAdres, contactgegevens, kbo });
+    ondernemingen.push({ ...item, naam, contactgegevens, kbo });
   }
   return { ondernemingen };
 }
