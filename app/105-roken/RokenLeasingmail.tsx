@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { LEASINGCONTACTEN, maakLeasingEml, maakLeasingMailto, TWW_CONTACTBRON, TWW_OOST_VLAANDEREN_CC } from "@/lib/roken-leasingmail";
+
 export function MailIcoon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5 shrink-0">
@@ -12,6 +14,7 @@ export function MailIcoon() {
 }
 
 const actieKlasse = "inline-flex min-h-11 items-center justify-center rounded-lg border px-3 py-2 text-sm font-bold focus-visible:outline-blue-600";
+const invoerKlasse = "mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-normal text-slate-950 focus-visible:outline-blue-600";
 
 export default function RokenLeasingmail({ mail, onSluit }: {
   mail: { onderwerp: string; tekst: string };
@@ -19,6 +22,8 @@ export default function RokenLeasingmail({ mail, onSluit }: {
 }) {
   const dialoog = useRef<HTMLDialogElement>(null);
   const [feedback, setFeedback] = useState<{ veld: "onderwerp" | "bericht"; gelukt: boolean }>();
+  const [maatschappij, setMaatschappij] = useState("");
+  const [ontvanger, setOntvanger] = useState("");
 
   useEffect(() => {
     if (dialoog.current && !dialoog.current.open) dialoog.current.showModal();
@@ -33,7 +38,26 @@ export default function RokenLeasingmail({ mail, onSluit }: {
     }
   }
 
-  const mailto = `mailto:?subject=${encodeURIComponent(mail.onderwerp)}&body=${encodeURIComponent(mail.tekst.replaceAll("\n", "\r\n"))}`;
+  const contact = LEASINGCONTACTEN.find(({ id }) => id === maatschappij);
+  const mailto = maakLeasingMailto(ontvanger, mail);
+
+  function kiesMaatschappij(id: string) {
+    setMaatschappij(id);
+    setOntvanger(LEASINGCONTACTEN.find((optie) => optie.id === id)?.adres ?? "");
+  }
+
+  function downloadOutlookConcept() {
+    const eml = maakLeasingEml(ontvanger, mail);
+    if (eml === null) return;
+    const url = URL.createObjectURL(new Blob([eml], { type: "message/rfc822" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "105 - Leasingmail.eml";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
 
   return (
     <dialog ref={dialoog} onClose={onSluit} aria-labelledby="leasingmail-titel"
@@ -51,6 +75,32 @@ export default function RokenLeasingmail({ mail, onSluit }: {
       </header>
 
       <div className="space-y-4 p-5 sm:p-6">
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block min-w-0 text-sm font-bold text-slate-700">
+              Leasingmaatschappij
+              <select value={maatschappij} onChange={(event) => kiesMaatschappij(event.target.value)} className={invoerKlasse}>
+                <option value="">Kies een leasingmaatschappij</option>
+                {LEASINGCONTACTEN.map(({ id, naam }) => <option key={id} value={id}>{naam}</option>)}
+                <option value="anders">Andere maatschappij</option>
+              </select>
+            </label>
+            <label className="block min-w-0 text-sm font-bold text-slate-700">
+              Aan
+              <input type="email" autoComplete="off" spellCheck={false} maxLength={254} aria-invalid={mailto === null}
+                aria-describedby={mailto === null ? "leasingmail-ongeldig-adres" : undefined} value={ontvanger}
+                onChange={(event) => setOntvanger(event.target.value)} placeholder="E-mailadres ontvanger" className={invoerKlasse} />
+            </label>
+          </div>
+          <p className="break-words text-sm text-slate-700"><span className="font-bold">Cc:</span> {TWW_OOST_VLAANDEREN_CC} {" "}
+            <a href={TWW_CONTACTBRON} target="_blank" rel="noreferrer" className="text-blue-800 underline">Officieel adres</a>
+          </p>
+          {contact && <p className="text-xs leading-relaxed text-slate-600">
+            Dit is een openbaar contactadres. Controleer of het geschikt is voor uw dossier. {" "}
+            <a href={contact.bron} target="_blank" rel="noreferrer" className="font-semibold text-blue-800 underline">Bekijk de bron</a>
+          </p>}
+          {mailto === null && <p id="leasingmail-ongeldig-adres" className="text-sm font-semibold text-red-700">Vul één geldig e-mailadres in.</p>}
+        </div>
         <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div className="min-w-0 select-text">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Onderwerp</p>
@@ -67,8 +117,12 @@ export default function RokenLeasingmail({ mail, onSluit }: {
           <button type="button" onClick={() => void kopieer("bericht", mail.tekst)} className={`${actieKlasse} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
             {feedback?.veld === "bericht" && feedback.gelukt ? "Mailtekst gekopieerd" : "Kopieer mailtekst"}
           </button>
-          <a href={mailto} className={`${actieKlasse} border-blue-700 bg-blue-700 text-white hover:bg-blue-800`}>Open in mailprogramma</a>
+          <button type="button" disabled={mailto === null} onClick={downloadOutlookConcept} className={`${actieKlasse} border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50`}>
+            Download Outlook-concept
+          </button>
+          {mailto && <a href={mailto} className={`${actieKlasse} border-blue-700 bg-blue-700 text-white hover:bg-blue-800`}>Open in mailprogramma</a>}
         </div>
+        <p className="text-xs text-slate-500">Als Outlook het gedownloade .eml-bestand alleen als leesbericht opent, gebruik dan ‘Open in mailprogramma’ met Outlook als standaard mailprogramma.</p>
       </div>
     </dialog>
   );
