@@ -2,6 +2,7 @@
 
 import {
   ANDERE_HOEDANIGHEDEN,
+  isAfstappingKboOptioneel,
   MAX_AFSTAPPING_ONDERNEMINGEN,
   type AfstappingOnderneming,
 } from "@/lib/afstapping-ondernemingen";
@@ -61,7 +62,7 @@ export default function OndernemingenPaneel({ ondernemingen, gekoppeldeIds, onWi
                   <input value={item.naam} onChange={(event) => wijzig(item.id, { naam: event.target.value })} maxLength={200} className={veld} />
                 </label>
                 <label className="min-w-0 text-sm font-semibold text-slate-700">
-                  KBO-nummer {item.andereInspectiedienst && <span className="font-normal text-slate-500">(optioneel)</span>}
+                  KBO-nummer {isAfstappingKboOptioneel(item) && <span className="font-normal text-slate-500">(optioneel)</span>}
                   <input value={formatteerKboNummer(item.kbo)} inputMode="numeric" placeholder="0000.000.000" onChange={(event) => wijzig(item.id, { kbo: formatteerKboNummer(event.target.value) })} className={veld} />
                 </label>
               </div>

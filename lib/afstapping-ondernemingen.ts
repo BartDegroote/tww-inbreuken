@@ -4,6 +4,7 @@ export const ANDERE_HOEDANIGHEDEN = [
   ["AANNEMER", "Aannemer"],
   ["ONDERAANNEMER", "Onderaannemer"],
   ["UITZENDBUREAU", "Uitzendbureau"],
+  ["POLITIEZONE", "Politiezone"],
 ] as const;
 
 export type AndereHoedanigheid = (typeof ANDERE_HOEDANIGHEDEN)[number][0] | "";
@@ -17,6 +18,10 @@ export type AfstappingOnderneming = {
   andereInspectiedienst: boolean;
   andereHoedanigheid: AndereHoedanigheid;
 };
+
+export function isAfstappingKboOptioneel({ andereInspectiedienst, andereHoedanigheid }: Pick<AfstappingOnderneming, "andereInspectiedienst" | "andereHoedanigheid">): boolean {
+  return andereInspectiedienst || andereHoedanigheid === "POLITIEZONE";
+}
 
 function isAndereHoedanigheid(waarde: unknown): waarde is AndereHoedanigheid {
   return waarde === "" || ANDERE_HOEDANIGHEDEN.some(([code]) => waarde === code);
@@ -65,7 +70,7 @@ export function valideerAfstappingOndernemingen(waarde: unknown): { onderneminge
     const ingevuldKbo = item.kbo.trim();
     const kbo = ingevuldKbo ? normaliseerKbo(ingevuldKbo) : "";
     if (!naam) return { fout: `${prefix}: vul een naam in.` };
-    if (kbo === null || (!kbo && !item.andereInspectiedienst)) return { fout: `${prefix}: vul een geldig KBO-nummer in.` };
+    if (kbo === null || (!kbo && !isAfstappingKboOptioneel(item))) return { fout: `${prefix}: vul een geldig KBO-nummer in.` };
     if (!item.werkgeverSlachtoffer && !item.andereHoedanigheid && !item.andereInspectiedienst) return { fout: `${prefix}: kies minstens één hoedanigheid.` };
     if (!/^[a-zA-Z0-9_-]{1,100}$/.test(item.id) || ids.has(item.id) || naam.length > 200 || (item.zetelAdres?.length ?? 0) > 300 || contactgegevens.length > 1000) {
       return { fout: `${prefix}: controleer de ingevoerde gegevens.` };

@@ -223,20 +223,32 @@ export async function maakAfstappingPdfBuffer(
     if (cursor - minimum < ONDER) nieuwePagina();
   }
 
-  function tekst(waarde: string, stijl: { font?: PDFFont; grootte?: number; stap?: number; kleur?: typeof INKT; marge?: number; uitvullen?: boolean } = {}) {
-    const { font = normaal, grootte = 10.5, stap = 15, kleur = INKT, marge = 5, uitvullen = false } = stijl;
+  function tekst(waarde: string, stijl: { font?: PDFFont; grootte?: number; stap?: number; kleur?: typeof INKT; marge?: number; uitvullen?: boolean; opsomming?: "punt" | number } = {}) {
+    const { font = normaal, grootte = 10.5, stap = 15, kleur = INKT, marge = 5, uitvullen = false, opsomming } = stijl;
     const inhoud = waarde.trim();
     if (!inhoud) return;
-    for (const regel of wrapMetAlineas(inhoud, font, grootte)) {
+    const inspringing = opsomming === "punt" ? 15 : typeof opsomming === "number" ? 32 : 0;
+    const breedte = W_TEKST - inspringing;
+    const regels = wrapMetAlineas(inhoud, font, grootte, breedte);
+    for (const [index, regel] of regels.entries()) {
       ruimte(stap);
-      tekenTekstregel(pagina, regel, { x: LINKS, y: cursor - grootte, breedte: W_TEKST, size: grootte, font, color: kleur, uitvullen });
+      if (index === 0 && opsomming === "punt") {
+        pagina.drawCircle({ x: LINKS + 4, y: cursor - grootte * 0.68, size: 1.55, color: SUB });
+      } else if (index === 0 && typeof opsomming === "number") {
+        const nummer = `${opsomming}.`;
+        pagina.drawText(nummer, {
+          x: LINKS + inspringing - 8 - font.widthOfTextAtSize(nummer, grootte),
+          y: cursor - grootte, size: grootte, font, color: SUB,
+        });
+      }
+      tekenTekstregel(pagina, regel, { x: LINKS + inspringing, y: cursor - grootte, breedte, size: grootte, font, color: kleur, uitvullen });
       cursor -= stap;
     }
     cursor -= marge;
   }
 
-  function onderdeel(titel: string, { labelRechts, sub = false }: { labelRechts?: string; sub?: boolean } = {}) {
-    ruimte(sub ? 45 : 61);
+  function onderdeel(titel: string, { labelRechts, sub = false, extraRuimte = 0 }: { labelRechts?: string; sub?: boolean; extraRuimte?: number } = {}) {
+    ruimte((sub ? 45 : 61) + extraRuimte);
     cursor -= sub ? 4 : 6;
     if (labelRechts) {
       pagina.drawText(labelRechts, {
@@ -290,7 +302,7 @@ export async function maakAfstappingPdfBuffer(
     for (const persoon of personen) {
       const aanspreking = persoon.aanspreking === "HEER" ? "de heer " : persoon.aanspreking === "MEVROUW" ? "mevrouw " : "";
       const naam = aanspreking + formatteerNaamVoorAfstappingExport(persoon);
-      tekst([naam, persoon.functie.trim(), ondernemingsnamen.get(persoon.ondernemingId)].filter(Boolean).join(", "));
+      tekst([naam, persoon.functie.trim(), ondernemingsnamen.get(persoon.ondernemingId)].filter(Boolean).join(", "), { opsomming: "punt" });
     }
   }
 
@@ -322,9 +334,9 @@ export async function maakAfstappingPdfBuffer(
     return naam.trim() && afzender ? [{ naam: naam.trim(), afzender }] : [];
   });
   if (ontvangenDocumenten.length) {
-    onderdeel("Ontvangen documenten", { sub: true });
-    for (const { naam, afzender } of ontvangenDocumenten) {
-      tekst(`${naam} - ontvangen van ${afzender}`);
+    onderdeel("Ontvangen documenten ter plaatse", { sub: true, extraRuimte: 15 });
+    for (const [index, { naam, afzender }] of ontvangenDocumenten.entries()) {
+      tekst(`${naam} - ontvangen van ${afzender}`, { opsomming: index + 1 });
     }
   }
 
@@ -333,14 +345,15 @@ export async function maakAfstappingPdfBuffer(
     opmerkingen.forEach((opmerking, index) => tekst(`${index + 1}. ${opmerking.tekst.trim()}`));
   }
 
-  onderdeel("Te ondernemen acties", { sub: true, labelRechts: aanvulling.werkgeverGeinformeerd ? "Uitgevoerd" : "Nog uit te voeren" });
-  tekst("Werkgever informeren over de verplichting van het omstandig verslag en wie het moet opmaken.");
+  onderdeel("Acties", { sub: true, labelRechts: aanvulling.werkgeverGeinformeerd ? undefined : "Nog uit te voeren" });
+  const actie = aanvulling.werkgeverGeinformeerd ? "Werkgever werd geïnformeerd" : "Werkgever informeren";
+  tekst(`${actie} over de verplichting om een omstandig verslag te bezorgen en over wie het moet opmaken.`);
 
   const afsluiting = "Hebt u vragen, is iets onduidelijk of wilt u feedback geven over deze afstapping of dit verslag? Neem dan gerust per e-mail of telefonisch contact met mij op.";
   ruimte(34 + wrap(afsluiting, normaal, 10.5).length * 15);
   cursor -= 14;
   tekst(afsluiting);
-  tekst("Bart Degroote", { font: vet });
+  tekst("sociaal inspecteur Bart Degroote");
 
   const dossierfotos = gegevens.fotos.filter(({ categorie }) => categorie === "DOSSIER");
   const alleFotos = [...dossierfotos, ...arbeidsmiddelfotos];

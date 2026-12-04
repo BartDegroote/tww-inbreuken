@@ -329,10 +329,10 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosTo
       </section>
 
       <section className={kader} aria-labelledby="acties-titel">
-        <h2 id="acties-titel" className="text-lg font-bold text-slate-950">Te ondernemen acties</h2>
+        <h2 id="acties-titel" className="text-lg font-bold text-slate-950">Acties</h2>
         <label className="mt-3 flex min-h-11 items-start gap-3 rounded-xl border border-slate-200 px-3 py-3 text-sm font-medium leading-6 text-slate-800">
           <input type="checkbox" checked={aanvulling.werkgeverGeinformeerd} onChange={(event) => onWijzig({ ...aanvulling, werkgeverGeinformeerd: event.target.checked })} className="mt-1 h-4 w-4 shrink-0 accent-blue-700" />
-          Werkgever informeren over de verplichting van het omstandig verslag en wie het moet opmaken.
+          Werkgever informeren over de verplichting om een omstandig verslag te bezorgen en over wie het moet opmaken.
         </label>
       </section>
       {fotoInEditor && teMarkeren && (

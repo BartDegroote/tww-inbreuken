@@ -146,15 +146,20 @@ if (voorbeeldPad) {
     ...start,
     aanvulling: {
       ...start.aanvulling,
+      werkgeverGeinformeerd: process.env.TWW_AFSTAPPING_PDF_TEST_OPEN_ACTIE !== "1",
       ondernemingen: [
         ...start.aanvulling.ondernemingen.map((onderneming) => ({ ...onderneming, kbo: "0123456749" })),
-        { id: "politie", naam: "Politie", kbo: "", contactgegevens: "", werkgeverSlachtoffer: false, andereInspectiedienst: true, andereHoedanigheid: "" },
+        { id: "politie", naam: "Politiezone Voorbeeld", kbo: "", contactgegevens: "", werkgeverSlachtoffer: false, andereInspectiedienst: false, andereHoedanigheid: "POLITIEZONE" },
       ],
       ontvangenDocumenten: [
-        { id: "document-1", naam: "Keuringsverslag", ondernemingId: "org-1" },
+        { id: "document-1", naam: "Keuringsverslag over de bediening, de onderhoudswerkzaamheden en de maatregelen voor een veilige werkpost", ondernemingId: "org-1" },
         { id: "document-2", naam: "Schets van de ongevalslocatie", ondernemingId: "politie" },
       ],
     },
+    personen: [
+      ...start.personen,
+      { id: "persoon-2", aanspreking: "MEVROUW", naam: "", voornaam: "Voornaam", achternaam: "Voorbeeld", functie: "aanspreekpunt voor veiligheid en preventie tijdens onderhoudswerken en technische controles", ondernemingId: "org-1" },
+    ],
     fotos: [foto(1), foto(2), langeFoto, foto(4)],
   });
   await writeFile(voorbeeldPad, bytes);

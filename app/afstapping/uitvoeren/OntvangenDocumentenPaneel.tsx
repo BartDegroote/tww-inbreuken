@@ -37,7 +37,7 @@ export default function OntvangenDocumentenPaneel({ open, documenten, ondernemin
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="size-5 shrink-0 text-blue-700">
             <path strokeLinecap="round" strokeLinejoin="round" d="M7 3h7l4 4v14H7zM14 3v5h4M10 12h5m-5 4h5" />
           </svg>
-          <span className="flex-1">Ontvangen documenten</span>
+          <span className="flex-1">Ontvangen documenten ter plaatse</span>
           {aantal > 0 && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-800">{aantal}</span>}
           <span aria-hidden="true" className={open ? "rotate-180 text-slate-500" : "text-slate-500"}>⌄</span>
         </button>
