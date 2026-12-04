@@ -289,7 +289,7 @@ export async function maakAfstappingPdfBuffer(
     }
   }
 
-  const slachtofferNaam = [slachtoffer.voornaam.trim(), slachtoffer.naam.trim()].filter(Boolean).join(" ");
+  const slachtofferNaam = [slachtoffer.voornaam.trim(), slachtoffer.naam.trim().toLocaleUpperCase("nl-BE")].filter(Boolean).join(" ");
   if (slachtofferNaam || slachtoffer.ongevalsdatum.trim()) {
     onderdeel("Slachtoffer");
     veld("Naam", slachtofferNaam);
