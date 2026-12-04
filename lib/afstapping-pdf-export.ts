@@ -1,0 +1,364 @@
+import { LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+
+import type { AfstappingAanvulling, AfstappingOpmerking, Slachtoffergegevens } from "@/app/afstapping/actions";
+import { ARBEIDSMIDDEL_FOTOS, type AfstappingFotoCategorie, type FotoMarkering, type FotoPijl } from "@/lib/afstapping-fotos";
+import { OMGEVINGSFACTOREN } from "@/lib/afstapping-omgeving";
+import { ANDERE_HOEDANIGHEDEN, formatteerAfstappingKbo } from "@/lib/afstapping-ondernemingen";
+import { formatteerNaamVoorAfstappingExport, type AfstappingPersoon } from "@/lib/afstapping-personen";
+import { haalIngebedLettertypeOp } from "@/lib/roken-pdf-export";
+
+export const AFSTAPPING_PRODUCTNUMMER = "516";
+export const AFSTAPPING_PDF_HOOFDING_PAD = "/sjablonen/516-afstapping-hoofding.png";
+const W = 595.28;
+const H = 841.89;
+const LINKS = 72;
+const W_TEKST = W - LINKS * 2;
+const ONDER = 66;
+const FOTO_MARGE = 32;
+const BIJSCHRIFT_GROOTTE = 10.5;
+const BIJSCHRIFT_REGEL = 14;
+const INKT = rgb(0.1, 0.15, 0.22);
+const SUB = rgb(0.32, 0.37, 0.44);
+const BLAUW = rgb(0.06, 0.30, 0.53);
+const LIJN = rgb(0.78, 0.83, 0.88);
+
+type ExportFoto = {
+  categorie: AfstappingFotoCategorie;
+  omschrijving: string;
+  markeringen: FotoMarkering[];
+  pijlen: FotoPijl[];
+  laadBeeld: () => Promise<{ data: Uint8Array; type: "jpg" | "png" }>;
+};
+type FotoBlad = {
+  foto: ExportFoto;
+  titel: string;
+  beeld: PDFImage;
+  liggend: boolean;
+  bijschrift: string[];
+};
+
+export type AfstappingPdfGegevens = {
+  basis: { onderneming: string; adres: string; datum: string; flow: string };
+  slachtoffer: Pick<Slachtoffergegevens, "voornaam" | "naam" | "ongevalsdatum">;
+  aanvulling: AfstappingAanvulling;
+  personen: AfstappingPersoon[];
+  opmerkingen: AfstappingOpmerking[];
+  fotos: ExportFoto[];
+};
+
+function veiligNaamdeel(tekst: string, alternatief: string): string {
+  return tekst.normalize("NFC").replace(/[<>:"/\\|?*\p{Cc}]/gu, " ").replace(/\s+/gu, " ").trim() || alternatief;
+}
+
+export function maakAfstappingPdfBestandsnaam(flow: string, onderneming: string): string {
+  return `${veiligNaamdeel(flow, "Afstapping")} ${AFSTAPPING_PRODUCTNUMMER} ${veiligNaamdeel(onderneming.toLocaleUpperCase("nl-BE"), "ONDERNEMING").slice(0, 130)}.pdf`;
+}
+
+function datum(waarde: string): string {
+  return waarde.trim().replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
+}
+
+function wrap(tekst: string, font: PDFFont, grootte: number, breedte = W_TEKST): string[] {
+  const resultaat: string[] = [];
+  const meet = (waarde: string) => font.widthOfTextAtSize(waarde, grootte);
+
+  for (const lijn of tekst.normalize("NFC").replace(/\r\n?/g, "\n").split("\n")) {
+    let regel = "";
+    for (const woord of lijn.replace(/\p{Cc}/gu, " ").trim().split(/\s+/u).filter(Boolean)) {
+      const voegToe = regel ? `${regel} ${woord}` : woord;
+      if (meet(voegToe) <= breedte) {
+        regel = voegToe;
+        continue;
+      }
+      if (regel) resultaat.push(regel);
+      regel = "";
+      if (meet(woord) <= breedte) {
+        regel = woord;
+        continue;
+      }
+      for (const teken of woord) {
+        if (regel && meet(regel + teken) > breedte) {
+          resultaat.push(regel);
+          regel = "";
+        }
+        regel += teken;
+      }
+    }
+    resultaat.push(regel);
+  }
+  return resultaat;
+}
+
+function bijschriftRegels(invoer: string, lettertype: PDFFont, liggend: boolean): string[] {
+  const tekst = invoer.trim();
+  if (!tekst) return [];
+  const breedte = (liggend ? H : W) - FOTO_MARGE * 2;
+  const regels = wrap(tekst, lettertype, BIJSCHRIFT_GROOTTE, breedte);
+  // Veel handmatige regeleinden mogen de foto niet onnodig verkleinen.
+  // Bij een uitzonderlijk lang bijschrift herschikken we witruimte, niet de woorden.
+  if (regels.length <= (liggend ? 7 : 10)) return regels;
+  return wrap(tekst.replace(/\s+/gu, " "), lettertype, BIJSCHRIFT_GROOTTE, breedte);
+}
+
+function tekenAanduidingen(
+  pagina: PDFPage,
+  foto: ExportFoto,
+  kader: { x: number; y: number; breedte: number; hoogte: number },
+  lettertype: PDFFont,
+) {
+  const { x, y, breedte, hoogte } = kader;
+  const korteZijde = Math.min(breedte, hoogte);
+  const rood = rgb(239 / 255, 35 / 255, 60 / 255);
+  const wit = rgb(1, 1, 1);
+  const punt = (waarde: { x: number; y: number }) => ({ x: x + waarde.x * breedte, y: y + (1 - waarde.y) * hoogte });
+  for (const pijl of foto.pijlen) {
+    const begin = punt(pijl.begin);
+    const einde = punt(pijl.einde);
+    const hoek = Math.atan2(einde.y - begin.y, einde.x - begin.x);
+    const bocht = Math.PI / 6.5;
+    const lengte = Math.min(korteZijde * 0.065, Math.hypot(einde.x - begin.x, einde.y - begin.y) * 0.8);
+    const punten = [hoek - bocht, hoek + bocht].map((richting) => ({
+      x: einde.x - lengte * Math.cos(richting), y: einde.y - lengte * Math.sin(richting),
+    }));
+    const dikte = Math.max(1.3, korteZijde * 0.012);
+    for (const [kleur, breed] of [[wit, dikte * 1.96], [rood, dikte]] as const) {
+      for (const start of [begin, ...punten]) {
+        pagina.drawLine({ start, end: einde, thickness: breed, color: kleur, lineCap: LineCapStyle.Round });
+      }
+    }
+  }
+  const maat = korteZijde * 0.075;
+  const helft = maat / 2;
+  for (const markering of foto.markeringen) {
+    const positie = punt(markering);
+    const cx = Math.max(x + helft, Math.min(x + breedte - helft, positie.x));
+    const cy = Math.max(y + helft, Math.min(y + hoogte - helft, positie.y));
+    pagina.drawRectangle({
+      x: cx - helft, y: cy - helft, width: maat, height: maat,
+      color: rgb(1, 0.875, 0.388), borderColor: INKT, borderWidth: maat * 0.09,
+    });
+    const grootte = maat * 0.64;
+    pagina.drawText(markering.letter, {
+      x: cx - lettertype.widthOfTextAtSize(markering.letter, grootte) / 2,
+      y: cy - grootte * 0.32, size: grootte, font: lettertype, color: INKT,
+    });
+  }
+}
+
+export async function maakAfstappingPdfBuffer(
+  hoofding: ArrayBuffer | Uint8Array,
+  letterbron: ArrayBuffer | Uint8Array,
+  gegevens: AfstappingPdfGegevens,
+  onFoto?: (nummer: number, totaal: number) => void,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const [bron, pdf, { default: fontkit }] = await Promise.all([
+    PDFDocument.load(letterbron), PDFDocument.create(), import("@pdf-lib/fontkit"),
+  ]);
+  pdf.registerFontkit(fontkit);
+  pdf.setTitle(`Afstappingsverslag ${AFSTAPPING_PRODUCTNUMMER} - ${gegevens.basis.flow}`);
+  pdf.setLanguage("nl-BE");
+  const [kop, normaal, vet] = await Promise.all([
+    pdf.embedPng(hoofding),
+    pdf.embedFont(haalIngebedLettertypeOp(bron, bron.getPage(0), "Verdana"), { subset: true }),
+    pdf.embedFont(haalIngebedLettertypeOp(bron, bron.getPage(0), "Verdana-Bold"), { subset: true }),
+  ]);
+
+  let pagina = pdf.addPage([W, H]);
+  const kopHoogte = W * kop.height / kop.width;
+  pagina.drawImage(kop, { x: 0, y: H - 36 - kopHoogte, width: W, height: kopHoogte });
+  let cursor = H - 36 - kopHoogte - 27;
+  const fotopaginas = new Set<PDFPage>();
+  const { basis, slachtoffer, aanvulling } = gegevens;
+
+  function nieuwePagina() {
+    pagina = pdf.addPage([W, H]);
+    cursor = H - 55;
+    pagina.drawText("AFSTAPPINGSVERSLAG", { x: LINKS, y: cursor, size: 9, font: vet, color: BLAUW });
+    pagina.drawLine({ start: { x: LINKS, y: cursor - 10 }, end: { x: W - LINKS, y: cursor - 10 }, thickness: 0.55, color: LIJN });
+    cursor -= 31;
+  }
+
+  function ruimte(minimum: number) {
+    if (cursor - minimum < ONDER) nieuwePagina();
+  }
+
+  function tekst(waarde: string, stijl: { font?: PDFFont; grootte?: number; stap?: number; kleur?: typeof INKT; marge?: number } = {}) {
+    const { font = normaal, grootte = 10.5, stap = 15, kleur = INKT, marge = 5 } = stijl;
+    const inhoud = waarde.trim();
+    if (!inhoud) return;
+    for (const regel of wrap(inhoud, font, grootte)) {
+      ruimte(stap);
+      if (regel) pagina.drawText(regel, { x: LINKS, y: cursor - grootte, size: grootte, font, color: kleur });
+      cursor -= stap;
+    }
+    cursor -= marge;
+  }
+
+  function onderdeel(titel: string, labelRechts?: string) {
+    ruimte(61);
+    cursor -= 6;
+    if (labelRechts) {
+      pagina.drawText(labelRechts, {
+        x: W - LINKS - vet.widthOfTextAtSize(labelRechts, 9), y: cursor - 11, size: 9, font: vet, color: SUB,
+      });
+    }
+    tekst(titel, { font: vet, grootte: 12, stap: 18, kleur: BLAUW, marge: 2 });
+    pagina.drawLine({ start: { x: LINKS, y: cursor }, end: { x: W - LINKS, y: cursor }, thickness: 0.55, color: LIJN });
+    cursor -= 7;
+  }
+
+  function veld(label: string, waarde: string) {
+    if (waarde.trim()) tekst(`${label}: ${waarde.trim()}`, { marge: 2 });
+  }
+
+  tekst(`PRODUCT ${AFSTAPPING_PRODUCTNUMMER}`, { font: vet, grootte: 9, stap: 13, kleur: BLAUW, marge: 1 });
+  tekst("Afstappingsverslag", { font: vet, grootte: 24, stap: 32, marge: 5 });
+  veld("Flow", basis.flow);
+  veld("Onderneming", basis.onderneming);
+  veld("Adres afstapping", basis.adres);
+  veld("Datum afstapping", datum(basis.datum));
+
+  const slachtofferNaam = [slachtoffer.voornaam.trim(), slachtoffer.naam.trim()].filter(Boolean).join(" ");
+  if (slachtofferNaam || slachtoffer.ongevalsdatum.trim() || aanvulling.ongevalsomschrijving.trim()) {
+    onderdeel("Slachtoffer en ongeval");
+    veld("Slachtoffer", slachtofferNaam);
+    veld("Datum ongeval", datum(slachtoffer.ongevalsdatum));
+    tekst(aanvulling.ongevalsomschrijving);
+  }
+
+  const ondernemingen = aanvulling.ondernemingen.filter(({ naam, kbo }) => naam.trim() || kbo.trim());
+  if (ondernemingen.length) {
+    onderdeel("Betrokken ondernemingen");
+    for (const onderneming of ondernemingen) {
+      ruimte(45);
+      tekst(onderneming.naam, { font: vet, marge: 1 });
+      veld("KBO", formatteerAfstappingKbo(onderneming.kbo));
+      const andere = ANDERE_HOEDANIGHEDEN.find(([code]) => code === onderneming.andereHoedanigheid)?.[1];
+      veld("Hoedanigheid", [onderneming.werkgeverSlachtoffer ? "Werkgever slachtoffer" : "", andere].filter(Boolean).join(" / "));
+      veld("Contact", onderneming.contactgegevens);
+      cursor -= 6;
+    }
+  }
+
+  const personen = gegevens.personen.filter((persoon) => formatteerNaamVoorAfstappingExport(persoon).trim());
+  if (personen.length) {
+    onderdeel("Ontmoete personen");
+    for (const persoon of personen) {
+      const aanspreking = persoon.aanspreking === "HEER" ? "de heer " : persoon.aanspreking === "MEVROUW" ? "mevrouw " : "";
+      const naam = aanspreking + formatteerNaamVoorAfstappingExport(persoon);
+      const onderneming = ondernemingen.find(({ id }) => id === persoon.ondernemingId)?.naam;
+      tekst([naam, persoon.functie.trim(), onderneming?.trim()].filter(Boolean).join(", "));
+    }
+  }
+
+  const arbeidsmiddelfotos = gegevens.fotos.filter(({ categorie }) => categorie !== "DOSSIER");
+  if (aanvulling.merkType.trim() || aanvulling.serienummer.trim() || arbeidsmiddelfotos.length) {
+    onderdeel("Betrokken arbeidsmiddel");
+    veld("Merk en type", aanvulling.merkType);
+    veld("Serienummer", aanvulling.serienummer);
+    if (arbeidsmiddelfotos.length) tekst("Zie de arbeidsmiddelfoto’s in het fotodossier.", { kleur: SUB });
+  }
+
+  const omgeving = OMGEVINGSFACTOREN.flatMap(([sleutel, label]) => {
+    const punt = aanvulling.omgevingscheck[sleutel];
+    return punt && (punt.gecontroleerd || punt.notitie.trim()) ? [{ label, punt }] : [];
+  });
+  if (omgeving.length) {
+    onderdeel("Omgevingsfactoren");
+    for (const { label, punt } of omgeving) {
+      veld(label, [punt.gecontroleerd ? "Gecontroleerd" : "", punt.notitie.trim()].filter(Boolean).join(" - "));
+    }
+  }
+
+  const opmerkingen = gegevens.opmerkingen.filter(({ tekst }) => tekst.trim());
+  if (opmerkingen.length) {
+    onderdeel("Andere opmerkingen");
+    opmerkingen.forEach((opmerking, index) => tekst(`${index + 1}. ${opmerking.tekst.trim()}`));
+  }
+
+  onderdeel("Te ondernemen acties", aanvulling.werkgeverGeinformeerd ? "Uitgevoerd" : "Nog uit te voeren");
+  tekst("Werkgever informeren over de verplichting van het omstandig verslag en wie het moet opmaken.");
+
+  const dossierfotos = gegevens.fotos.filter(({ categorie }) => categorie === "DOSSIER");
+  const alleFotos = [...dossierfotos, ...arbeidsmiddelfotos];
+  const fotobladen: FotoBlad[] = [];
+  const maximaleRegels = { staand: 0, liggend: 0 };
+  // Laad en embed elke foto één keer. We bepalen de gemeenschappelijke
+  // bijschriftruimte vóór we de bladen tekenen, zodat elk kader gelijk blijft.
+  for (const [index, foto] of alleFotos.entries()) {
+    onFoto?.(index + 1, alleFotos.length);
+    const { data, type } = await foto.laadBeeld();
+    const beeld = type === "png" ? await pdf.embedPng(data) : await pdf.embedJpg(data);
+    const liggend = beeld.width > beeld.height;
+    const bijschrift = bijschriftRegels(foto.categorie === "DOSSIER" ? foto.omschrijving : "", normaal, liggend);
+    const richting = liggend ? "liggend" : "staand";
+    maximaleRegels[richting] = Math.max(maximaleRegels[richting], bijschrift.length);
+    fotobladen.push({
+      foto, beeld, liggend, bijschrift,
+      titel: foto.categorie === "DOSSIER" ? `Foto ${index + 1}` : ARBEIDSMIDDEL_FOTOS[foto.categorie],
+    });
+  }
+
+  function fotobladIndeling(liggend: boolean) {
+    const [bladW, bladH] = liggend ? [H, W] : [W, H];
+    const inhoudW = bladW - FOTO_MARGE * 2;
+    const regelsLocatie = basis.adres.trim() ? wrap(`Locatie: ${basis.adres.trim().replace(/\s+/gu, " ")}`, normaal, 9.5, inhoudW) : [];
+    const kopY = bladH - 34;
+    const fotoBoven = kopY - 32 - regelsLocatie.length * 12.5;
+    const fotoOnder = 61 + maximaleRegels[liggend ? "liggend" : "staand"] * BIJSCHRIFT_REGEL;
+    return { bladW, bladH, inhoudW, regelsLocatie, kopY, fotoOnder, fotoRuimte: fotoBoven - fotoOnder };
+  }
+
+  const indeling = { staand: fotobladIndeling(false), liggend: fotobladIndeling(true) };
+  const fotoLangeZijde = { staand: Number.POSITIVE_INFINITY, liggend: Number.POSITIVE_INFINITY };
+  for (const { beeld, liggend, titel } of fotobladen) {
+    const richting = liggend ? "liggend" : "staand";
+    const { inhoudW, fotoRuimte } = indeling[richting];
+    if (fotoRuimte <= 0) throw new Error(`${titel}: de foto-omschrijving is te lang voor één A4-blad.`);
+    const maximaal = liggend
+      ? Math.min(inhoudW, fotoRuimte * beeld.width / beeld.height)
+      : Math.min(fotoRuimte, inhoudW * beeld.height / beeld.width);
+    fotoLangeZijde[richting] = Math.min(fotoLangeZijde[richting], maximaal);
+  }
+
+  for (const { foto, beeld, liggend, titel, bijschrift } of fotobladen) {
+    const richting = liggend ? "liggend" : "staand";
+    const { bladW, bladH, inhoudW, regelsLocatie, kopY, fotoOnder, fotoRuimte } = indeling[richting];
+    const blad = pdf.addPage([bladW, bladH]);
+    fotopaginas.add(blad);
+    blad.drawText("FOTODOSSIER", { x: FOTO_MARGE, y: kopY, size: 10, font: vet, color: BLAUW });
+    blad.drawText(titel, { x: bladW - FOTO_MARGE - vet.widthOfTextAtSize(titel, 11), y: kopY, size: 11, font: vet, color: INKT });
+    blad.drawText("Foto’s genomen door sociaal inspecteur Bart Degroote", { x: FOTO_MARGE, y: kopY - 17, size: 9.5, font: normaal, color: SUB });
+    regelsLocatie.forEach((regel, index) => {
+      blad.drawText(regel, { x: FOTO_MARGE, y: kopY - 30 - index * 12.5, size: 9.5, font: normaal, color: SUB });
+    });
+    // Maak de breedte van liggende en de hoogte van staande foto's
+    // onderling gelijk, zonder zichtbare beeldinformatie bij te snijden.
+    const schaal = fotoLangeZijde[richting] / (liggend ? beeld.width : beeld.height);
+    const breedte = beeld.width * schaal;
+    const hoogte = beeld.height * schaal;
+    const x = FOTO_MARGE + (inhoudW - breedte) / 2;
+    const y = fotoOnder + (fotoRuimte - hoogte) / 2;
+    blad.drawImage(beeld, { x, y, width: breedte, height: hoogte });
+    tekenAanduidingen(blad, foto, { x, y, breedte, hoogte }, vet);
+    for (const [index, regel] of bijschrift.entries()) {
+      if (!regel) continue;
+      blad.drawText(regel, {
+        x: FOTO_MARGE,
+        y: y - 15 - index * BIJSCHRIFT_REGEL,
+        size: BIJSCHRIFT_GROOTTE, font: normaal, color: SUB,
+      });
+    }
+  }
+
+  const paginas = pdf.getPages();
+  paginas.forEach((blad, index) => {
+    const marge = fotopaginas.has(blad) ? FOTO_MARGE : LINKS;
+    const rechtsX = blad.getWidth() - marge;
+    blad.drawLine({ start: { x: marge, y: 48 }, end: { x: rechtsX, y: 48 }, thickness: 0.55, color: LIJN });
+    const rechts = `Pagina ${index + 1}/${paginas.length}`;
+    blad.drawText(`${basis.flow}  |  Product ${AFSTAPPING_PRODUCTNUMMER}`, { x: marge, y: 33, font: normaal, size: 8, color: BLAUW });
+    blad.drawText(rechts, { x: rechtsX - normaal.widthOfTextAtSize(rechts, 8), y: 33, font: normaal, size: 8, color: BLAUW });
+  });
+  return new Uint8Array(await pdf.save());
+}

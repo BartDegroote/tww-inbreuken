@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   bewaarAfstapping,
+  bewaarAfstappingFotovolgorde,
   type AfstappingAanvulling,
   type AfstappingOpmerking,
   type Slachtoffergegevens,
@@ -13,6 +14,7 @@ import {
   ARBEIDSMIDDEL_FOTOS,
   isAfstappingFotobestand,
   MAX_DOSSIERFOTOS,
+  verplaatsDossierfoto,
   type AfstappingFoto,
   type AfstappingFotoCategorie,
   type AfstappingFotoWijziging,
@@ -99,13 +101,16 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
     url: afstappingFotoUrl(afstapping.id, foto.id),
   })));
   const [bezig, setBezig] = useState(false);
+  const [exportBezig, setExportBezig] = useState(false);
   const [melding, setMelding] = useState("");
   const [fout, setFout] = useState("");
   const lokaleUrls = useRef(new Set<string>());
   const gestarteUploads = useRef(new Set<string>());
   const verwijderdeFotoIds = useRef(new Set<string>());
+  const volgordeGewijzigd = useRef(false);
   const bewaardeFotoMeta = useRef(new Map(initieleFotos.map((foto) => [foto.id, fotoMetaSleutel(foto)])));
   const aanHetOpslaan = useRef(false);
+  const aanHetExporteren = useRef(false);
 
   useEffect(() => {
     const urls = lokaleUrls.current;
@@ -126,7 +131,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
   }
 
   function voegFotosToe(bestanden: File[], categorie: AfstappingFotoCategorie) {
-    if (aanHetOpslaan.current || bestanden.length === 0) return;
+    if (aanHetOpslaan.current || aanHetExporteren.current || bestanden.length === 0) return;
     setMelding("");
     const fotobestanden = bestanden.filter(isAfstappingFotobestand);
     const ruimte = categorie === "DOSSIER"
@@ -163,8 +168,49 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
     setFotos((huidig) => huidig.filter((item) => item.id !== id));
   }
 
+  function verplaatsFoto(fotoId: string, doelId: string) {
+    if (aanHetOpslaan.current || aanHetExporteren.current || fotoId === doelId) return;
+    volgordeGewijzigd.current = true;
+    setFotos((huidig) => verplaatsDossierfoto(huidig, fotoId, doelId));
+    setMelding("");
+    setFout("");
+  }
+
+  function controleerFotobijschriften(dossierfotos: FotoConcept[]) {
+    const ontbrekend = dossierfotos.findIndex((foto) => !foto.omschrijving.trim());
+    if (ontbrekend === -1) return true;
+    setMelding("");
+    setFout(`Vul de omschrijving bij foto ${ontbrekend + 1} in.`);
+    document.getElementById(`foto-bijschrift-${dossierfotos[ontbrekend].id}`)?.focus();
+    return false;
+  }
+
+  async function exporteerPdf() {
+    if (aanHetOpslaan.current || aanHetExporteren.current || !controleerFotobijschriften(fotos.filter((foto) => foto.categorie === "DOSSIER"))) return;
+    aanHetExporteren.current = true;
+    setExportBezig(true);
+    setFout("");
+    setMelding("PDF 516 voorbereiden…");
+    try {
+      const { downloadAfstappingPdf } = await import("./download-pdf");
+      const { voornaam, naam, ongevalsdatum } = slachtoffer;
+      await downloadAfstappingPdf(
+        { basis: afstapping, slachtoffer: { voornaam, naam, ongevalsdatum }, aanvulling, personen, opmerkingen },
+        fotos,
+        (nummer, totaal) => setMelding(`Foto’s in PDF verwerken: ${nummer} / ${totaal}`),
+      );
+      setMelding("PDF 516 aangemaakt.");
+    } catch (error) {
+      setMelding("");
+      setFout(error instanceof Error ? error.message : "De PDF kon niet worden aangemaakt.");
+    } finally {
+      aanHetExporteren.current = false;
+      setExportBezig(false);
+    }
+  }
+
   async function opslaan() {
-    if (aanHetOpslaan.current) return;
+    if (aanHetOpslaan.current || aanHetExporteren.current) return;
     if (slachtoffer.rrn && !normaliseerRrn(slachtoffer.rrn)) {
       setMelding("");
       setFout("Controleer het rijksregisternummer: het moet 11 geldige cijfers bevatten.");
@@ -173,13 +219,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
       return;
     }
     const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
-    const ontbrekend = dossierfotos.findIndex((foto) => !foto.omschrijving.trim());
-    if (ontbrekend !== -1) {
-      setMelding("");
-      setFout(`Vul de omschrijving bij foto ${ontbrekend + 1} in.`);
-      document.getElementById(`foto-bijschrift-${dossierfotos[ontbrekend].id}`)?.focus();
-      return;
-    }
+    if (!controleerFotobijschriften(dossierfotos)) return;
 
     aanHetOpslaan.current = true;
     setBezig(true);
@@ -230,6 +270,22 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
         if (lokaleUrls.current.delete(foto.url)) URL.revokeObjectURL(foto.url);
       }
 
+      if (volgordeGewijzigd.current) {
+        let volgordefout: string | undefined;
+        try {
+          const resultaat = await bewaarAfstappingFotovolgorde(afstapping.id, dossierfotos.map(({ id }) => id));
+          volgordefout = resultaat?.fout;
+        } catch {
+          volgordefout = "Probeer opnieuw op te slaan.";
+        }
+        if (volgordefout) {
+          setMelding("");
+          setFout(`De afstapping en foto’s zijn opgeslagen, maar de fotovolgorde niet. ${volgordefout}`);
+          return;
+        }
+        volgordeGewijzigd.current = false;
+      }
+
       setMelding("Afstapping opgeslagen.");
     } catch {
       setFout("De afstapping kon niet worden opgeslagen. Controleer of alle toegevoegde personen een aanspreking, naam en functie hebben, of probeer opnieuw.");
@@ -241,7 +297,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
 
   return (
     <>
-      <fieldset disabled={bezig} className="min-w-0" onChange={(event) => {
+      <fieldset disabled={bezig || exportBezig} className="min-w-0" onChange={(event) => {
         if (event.target instanceof HTMLInputElement && event.target.type === "file") return;
         setMelding("");
         setFout("");
@@ -344,7 +400,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
         adres={afstapping.adres}
         aanvulling={aanvulling}
         fotos={fotos}
-        kanFotosToevoegen={!bezig}
+        kanFotosToevoegen={!bezig && !exportBezig}
         onWijzig={setAanvulling}
         onVoegFotosToe={voegFotosToe}
         onWijzigBijschrift={(id, omschrijving) =>
@@ -356,15 +412,19 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
           setFotos((huidig) => huidig.map((foto) => foto.id === id ? { ...foto, markeringen, pijlen } : foto));
         }}
         onVerwijderFoto={verwijderFoto}
+        onVerplaatsFoto={verplaatsFoto}
       />
       </fieldset>
 
-      <div className="sticky bottom-0 z-30 mt-5 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur">
+      <div data-afstapping-acties className="sticky bottom-0 z-30 mt-5 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-3">
           {fout && <p role="alert" className="mr-auto max-w-prose text-sm font-semibold text-red-700">{fout}</p>}
-          {melding && !fout && <p role="status" className={`mr-auto text-sm font-semibold ${bezig ? "text-slate-700" : "text-emerald-700"}`}>{melding}</p>}
-          <button type="button" onClick={() => void opslaan()} disabled={bezig} className="min-h-11 rounded-xl bg-blue-700 px-6 py-2.5 font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">
+          {melding && !fout && <p role="status" className={`mr-auto text-sm font-semibold ${bezig || exportBezig ? "text-slate-700" : "text-emerald-700"}`}>{melding}</p>}
+          <button type="button" onClick={() => void opslaan()} disabled={bezig || exportBezig} className="min-h-11 rounded-xl bg-blue-700 px-4 py-2.5 font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60 sm:px-6">
             {bezig ? "Opslaan..." : "Afstapping opslaan"}
+          </button>
+          <button type="button" onClick={() => void exporteerPdf()} disabled={bezig || exportBezig} className="min-h-11 rounded-xl bg-emerald-700 px-4 py-2.5 font-bold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60 sm:px-6">
+            {exportBezig ? "PDF maken…" : "PDF 516"}
           </button>
         </div>
       </div>

@@ -133,7 +133,7 @@ function vulVeldIn(pagina: PDFPage, veld: Invulveld): void {
   });
 }
 
-function haalIngebedLettertypeOp(
+export function haalIngebedLettertypeOp(
   pdf: PDFDocument,
   pagina: PDFPage,
   naam: "Verdana" | "Verdana-Bold" | "Verdana-Italic",

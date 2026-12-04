@@ -19,6 +19,7 @@ import {
 } from "@/lib/afstapping-omgeving";
 import { valideerAfstappingOndernemingen, type AfstappingOnderneming } from "@/lib/afstapping-ondernemingen";
 import { valideerAfstappingPersonen, type AfstappingPersoon } from "@/lib/afstapping-personen";
+import { schrijfAfstappingFotovolgorde } from "@/lib/afstapping-fotovolgorde";
 import { ontsleutelRrn, versleutelRrn } from "@/lib/afstapping-rrn-beveiliging";
 import { vereisGebruiker } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -209,4 +210,11 @@ export async function bewaarAfstapping(
 
   revalidatePath("/afstapping");
   revalidatePath("/afstapping/uitvoeren");
+}
+
+export async function bewaarAfstappingFotovolgorde(afstappingId: string, fotoIds: string[]) {
+  const gebruiker = await vereisGebruiker();
+  return prisma.$transaction((transactie) =>
+    schrijfAfstappingFotovolgorde(transactie, afstappingId, gebruiker.id, fotoIds),
+  );
 }

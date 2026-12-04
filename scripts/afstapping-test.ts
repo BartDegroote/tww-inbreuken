@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isAfstappingFotobestand, leesFotoMarkeringen, leesFotoPijl, leesFotoPijlen } from "../lib/afstapping-fotos";
+import { isAfstappingFotobestand, leesFotoMarkeringen, leesFotoPijl, leesFotoPijlen, verplaatsDossierfoto } from "../lib/afstapping-fotos";
 import {
   formatteerAfstappingKbo, valideerAfstappingOndernemingen, type AfstappingOnderneming,
 } from "../lib/afstapping-ondernemingen";
@@ -82,4 +82,20 @@ test("Een pijl houdt richting en wijst alleen op een geldig punt in de foto", ()
   assert.deepEqual(leesFotoPijlen([pijl, pijl]), [pijl, pijl]);
   assert.deepEqual(leesFotoPijlen([]), []);
   assert.equal(leesFotoPijlen(Array(51).fill(pijl)), null);
+});
+
+test("Bij het herordenen blijven arbeidsmiddelfoto’s staan en gegevens bij de juiste dossierfoto", () => {
+  const fotos = [
+    { id: "foto1", categorie: "DOSSIER", omschrijving: "Eerste" },
+    { id: "machine", categorie: "ARBEIDSMIDDEL", omschrijving: "" },
+    { id: "foto2", categorie: "DOSSIER", omschrijving: "Tweede" },
+    { id: "foto3", categorie: "DOSSIER", omschrijving: "Derde" },
+  ] as const;
+  const origineel = [...fotos];
+  const verplaatst = verplaatsDossierfoto(origineel, "foto1", "foto3");
+  assert.deepEqual(verplaatst, [fotos[2], fotos[1], fotos[3], fotos[0]]);
+  assert.equal(verplaatst[3], fotos[0]);
+  assert.deepEqual(verplaatsDossierfoto(verplaatst, "foto1", "foto2"), fotos);
+  assert.equal(verplaatsDossierfoto(origineel, "foto1", "machine"), origineel);
+  assert.equal(verplaatsDossierfoto(origineel, "foto1", "foto1"), origineel);
 });

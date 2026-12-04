@@ -22,6 +22,7 @@ import {
 } from "@/lib/afstapping-omgeving";
 
 import AfstappingFotoMarkeren, { AfstappingFotoBeeld } from "./AfstappingFotoMarkeren";
+import { useFotoSlepen } from "./useFotoSlepen";
 
 export type FotoConcept = AfstappingFoto & { url: string; bestand?: File };
 
@@ -35,6 +36,7 @@ type Props = {
   onWijzigBijschrift: (id: string, omschrijving: string) => void;
   onWijzigMarkeringen: (id: string, markeringen: FotoMarkering[], pijlen: FotoPijl[]) => void;
   onVerwijderFoto: (id: string) => void;
+  onVerplaatsFoto: (fotoId: string, doelId: string) => void;
 };
 
 const kader = "rounded-2xl border border-white bg-white/95 p-4 shadow-[0_14px_45px_rgba(15,23,42,0.07)] sm:p-6";
@@ -87,15 +89,27 @@ function VerwijderFoto({ titel, onClick }: { titel: string; onClick: () => void 
   );
 }
 
-export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosToevoegen, onWijzig, onVoegFotosToe, onWijzigBijschrift, onWijzigMarkeringen, onVerwijderFoto }: Props) {
+export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosToevoegen, onWijzig, onVoegFotosToe, onWijzigBijschrift, onWijzigMarkeringen, onVerwijderFoto, onVerplaatsFoto }: Props) {
   const [openNotities, setOpenNotities] = useState<Partial<Record<Omgevingsfactor, boolean>>>({});
   const [teMarkeren, setTeMarkeren] = useState<{ id: string; titel: string } | null>(null);
   const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
+  const [positieKiezen, setPositieKiezen] = useState<string | null>(null);
+  const [volgordemelding, setVolgordemelding] = useState("");
+  const slepen = useFotoSlepen(verplaatsFoto);
   const [sleepActief, setSleepActief] = useState(false);
   const sleepDiepte = useRef(0);
   const ruimteVoorFotos = dossierfotos.length < MAX_DOSSIERFOTOS;
   const kanNeerzetten = ruimteVoorFotos && kanFotosToevoegen;
   const fotoInEditor = teMarkeren ? fotos.find(({ id }) => id === teMarkeren.id) : undefined;
+
+  function verplaatsFoto(fotoId: string, doelId: string) {
+    if (!kanFotosToevoegen || fotoId === doelId) return;
+    const vorige = dossierfotos.findIndex(({ id }) => id === fotoId);
+    const volgende = dossierfotos.findIndex(({ id }) => id === doelId);
+    if (vorige < 0 || volgende < 0) return;
+    onVerplaatsFoto(fotoId, doelId);
+    setVolgordemelding(`Foto ${vorige + 1} verplaatst naar positie ${volgende + 1}. Sla de afstapping op om de volgorde te bewaren.`);
+  }
 
   function wijzigCheck(sleutel: Omgevingsfactor, wijziging: { gecontroleerd?: boolean; notitie?: string }) {
     onWijzig({
@@ -221,17 +235,63 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosTo
             {sleepActief && kanNeerzetten ? "Laat de foto’s hier los" : "Sleep één of meer foto’s naar het fotodossier"}
           </div>
         )}
+        {dossierfotos.length > 1 && (
+          <p id="fotovolgorde-hulp" className="mt-3 text-xs text-slate-600">Sleep met het handvat om foto’s te ordenen, of tik erop om een positie te kiezen.</p>
+        )}
+        <p role="status" className="sr-only">{volgordemelding}</p>
         {dossierfotos.length > 0 && (
           <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {dossierfotos.map((foto, index) => {
               const titel = `Foto ${index + 1}`;
+              const isBron = slepen.sleepbeeld?.id === foto.id;
+              const isDoel = !isBron && slepen.sleepbeeld?.doel === foto.id;
               return (
-                <li key={foto.id} className="min-w-0 rounded-xl border border-slate-200 p-3">
+                <li key={foto.id} data-dossierfoto-id={foto.id} className={`min-w-0 rounded-xl border p-3 ${isDoel
+                  ? "border-blue-600 bg-blue-50 ring-2 ring-blue-500/30"
+                  : isBron ? "border-dashed border-blue-500 bg-slate-50" : "border-slate-200"}`}>
                   <figure>
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-slate-800">{titel}</span>
+                      <div className="flex items-center gap-2">
+                        {dossierfotos.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Verplaats foto ${index + 1}`}
+                            aria-describedby="fotovolgorde-hulp"
+                            aria-expanded={positieKiezen === foto.id}
+                            aria-controls={positieKiezen === foto.id ? `positie-${foto.id}` : undefined}
+                            title="Foto verplaatsen"
+                            className="grid size-11 shrink-0 touch-none cursor-grab select-none place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-600 active:cursor-grabbing"
+                            onPointerDown={(event) => {
+                              if (kanFotosToevoegen) slepen.begin(event, foto.id);
+                            }}
+                            onPointerMove={slepen.beweeg}
+                            onPointerUp={(event) => slepen.stop(event, true)}
+                            onPointerCancel={(event) => slepen.stop(event, false)}
+                            onLostPointerCapture={(event) => slepen.stop(event, false)}
+                            onClick={(event) => {
+                              if (event.detail > 0 && slepen.wasSleepgebaar()) return;
+                              setPositieKiezen((huidig) => huidig === foto.id ? null : foto.id);
+                            }}
+                          >
+                            <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="size-4">
+                              <circle cx="6" cy="3" r="1.25" /><circle cx="10" cy="3" r="1.25" />
+                              <circle cx="6" cy="8" r="1.25" /><circle cx="10" cy="8" r="1.25" />
+                              <circle cx="6" cy="13" r="1.25" /><circle cx="10" cy="13" r="1.25" />
+                            </svg>
+                          </button>
+                        )}
+                        <span className="text-sm font-bold text-slate-800">{titel}</span>
+                      </div>
                       <VerwijderFoto titel={titel} onClick={() => onVerwijderFoto(foto.id)} />
                     </div>
+                    {positieKiezen === foto.id && dossierfotos.length > 1 && (
+                      <label className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 text-sm text-slate-700">
+                        Naar positie
+                        <select id={`positie-${foto.id}`} value={foto.id} onChange={(event) => verplaatsFoto(foto.id, event.target.value)} className="min-h-11 rounded-md border-slate-300 text-slate-900">
+                          {dossierfotos.map(({ id }, rang) => <option key={id} value={id}>{rang + 1}</option>)}
+                        </select>
+                      </label>
+                    )}
                     <FotoAfbeelding foto={foto} titel={titel} onMarkeren={() => setTeMarkeren({ id: foto.id, titel })} />
                     <figcaption className="mt-2">
                       <textarea

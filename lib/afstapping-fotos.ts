@@ -27,6 +27,22 @@ export type AfstappingFoto = {
 
 export type AfstappingFotoWijziging = { id: string; omschrijving?: string; markeringen: FotoMarkering[]; pijlen?: FotoPijl[] };
 
+export function verplaatsDossierfoto<T extends Pick<AfstappingFoto, "id" | "categorie">>(
+  fotos: T[],
+  fotoId: string,
+  doelId: string,
+): T[] {
+  const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
+  const van = dossierfotos.findIndex((foto) => foto.id === fotoId);
+  const naar = dossierfotos.findIndex((foto) => foto.id === doelId);
+  if (van < 0 || naar < 0 || van === naar) return fotos;
+
+  const [foto] = dossierfotos.splice(van, 1);
+  dossierfotos.splice(naar, 0, foto);
+  let index = 0;
+  return fotos.map((item) => item.categorie === "DOSSIER" ? dossierfotos[index++] : item);
+}
+
 export function isFotoLetter(waarde: unknown): waarde is FotoLetter {
   return FOTO_LETTERS.some((letter) => letter === waarde);
 }
