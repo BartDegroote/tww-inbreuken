@@ -95,7 +95,9 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosTo
   const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
   const [positieKiezen, setPositieKiezen] = useState<string | null>(null);
   const [volgordemelding, setVolgordemelding] = useState("");
-  const slepen = useFotoSlepen(verplaatsFoto);
+  const rasterRef = useRef<HTMLOListElement>(null);
+  const slepen = useFotoSlepen(rasterRef, verplaatsFoto);
+  const invoeglijn = slepen.sleepbeeld?.plek;
   const [sleepActief, setSleepActief] = useState(false);
   const sleepDiepte = useRef(0);
   const ruimteVoorFotos = dossierfotos.length < MAX_DOSSIERFOTOS;
@@ -236,19 +238,18 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosTo
           </div>
         )}
         {dossierfotos.length > 1 && (
-          <p id="fotovolgorde-hulp" className="mt-3 text-xs text-slate-600">Sleep met het handvat om foto’s te ordenen, of tik erop om een positie te kiezen.</p>
+          <p id="fotovolgorde-hulp" className="mt-3 text-xs text-slate-600">Sleep met het handvat. De blauwe lijn toont waar de foto komt. Tik op het handvat om een positie te kiezen.</p>
         )}
         <p role="status" className="sr-only">{volgordemelding}</p>
         {dossierfotos.length > 0 && (
-          <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="relative mt-4">
+          <ol ref={rasterRef} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {dossierfotos.map((foto, index) => {
               const titel = `Foto ${index + 1}`;
               const isBron = slepen.sleepbeeld?.id === foto.id;
-              const isDoel = !isBron && slepen.sleepbeeld?.doel === foto.id;
               return (
-                <li key={foto.id} data-dossierfoto-id={foto.id} className={`min-w-0 rounded-xl border p-3 ${isDoel
-                  ? "border-blue-600 bg-blue-50 ring-2 ring-blue-500/30"
-                  : isBron ? "border-dashed border-blue-500 bg-slate-50" : "border-slate-200"}`}>
+                <li key={foto.id} data-dossierfoto-id={foto.id} className={`min-w-0 rounded-xl border p-3 ${isBron
+                  ? "border-dashed border-slate-400 bg-slate-50 opacity-70" : "border-slate-200"}`}>
                   <figure>
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -311,6 +312,19 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosTo
               );
             })}
           </ol>
+          {invoeglijn && (
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute z-10 rounded-full bg-blue-600 ring-2 ring-blue-200 ${invoeglijn.richting === "horizontaal"
+                ? "h-1 -translate-y-1/2" : "w-1 -translate-x-1/2"}`}
+              style={{
+                left: invoeglijn.x,
+                top: invoeglijn.y,
+                ...(invoeglijn.richting === "horizontaal" ? { width: invoeglijn.lengte } : { height: invoeglijn.lengte }),
+              }}
+            />
+          )}
+          </div>
         )}
       </section>
 

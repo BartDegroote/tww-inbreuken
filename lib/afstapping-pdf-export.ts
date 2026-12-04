@@ -169,6 +169,7 @@ export async function maakAfstappingPdfBuffer(
   let cursor = H - 36 - kopHoogte - 27;
   const fotopaginas = new Set<PDFPage>();
   const { basis, slachtoffer, aanvulling } = gegevens;
+  const datumAfstapping = datum(basis.datum);
 
   function nieuwePagina() {
     pagina = pdf.addPage([W, H]);
@@ -211,12 +212,15 @@ export async function maakAfstappingPdfBuffer(
     if (waarde.trim()) tekst(`${label}: ${waarde.trim()}`, { marge: 2 });
   }
 
-  tekst(`PRODUCT ${AFSTAPPING_PRODUCTNUMMER}`, { font: vet, grootte: 9, stap: 13, kleur: BLAUW, marge: 1 });
+  pagina.drawText(AFSTAPPING_PRODUCTNUMMER, {
+    x: W - LINKS - normaal.widthOfTextAtSize(AFSTAPPING_PRODUCTNUMMER, 9),
+    y: cursor - 11, size: 9, font: normaal, color: SUB,
+  });
   tekst("Afstappingsverslag", { font: vet, grootte: 24, stap: 32, marge: 5 });
   veld("Flow", basis.flow);
   veld("Onderneming", basis.onderneming);
   veld("Adres afstapping", basis.adres);
-  veld("Datum afstapping", datum(basis.datum));
+  veld("Datum afstapping", datumAfstapping);
 
   const slachtofferNaam = [slachtoffer.voornaam.trim(), slachtoffer.naam.trim()].filter(Boolean).join(" ");
   if (slachtofferNaam || slachtoffer.ongevalsdatum.trim() || aanvulling.ongevalsomschrijving.trim()) {
@@ -299,21 +303,23 @@ export async function maakAfstappingPdfBuffer(
     });
   }
 
-  function fotobladIndeling(liggend: boolean) {
+  function fotobladIndeling(liggend: boolean, metFotodossierkop: boolean) {
     const [bladW, bladH] = liggend ? [H, W] : [W, H];
     const inhoudW = bladW - FOTO_MARGE * 2;
-    const regelsLocatie = basis.adres.trim() ? wrap(`Locatie: ${basis.adres.trim().replace(/\s+/gu, " ")}`, normaal, 9.5, inhoudW) : [];
+    const regelsLocatie = metFotodossierkop && basis.adres.trim()
+      ? wrap(`Locatie: ${basis.adres.trim().replace(/\s+/gu, " ")}`, normaal, 9.5, inhoudW) : [];
     const kopY = bladH - 34;
-    const fotoBoven = kopY - 32 - regelsLocatie.length * 12.5;
+    const titelY = metFotodossierkop ? kopY - 33 - regelsLocatie.length * 12.5 : kopY;
+    const fotoBoven = titelY - 14;
     const fotoOnder = 61 + maximaleRegels[liggend ? "liggend" : "staand"] * BIJSCHRIFT_REGEL;
-    return { bladW, bladH, inhoudW, regelsLocatie, kopY, fotoOnder, fotoRuimte: fotoBoven - fotoOnder };
+    return { bladW, bladH, inhoudW, regelsLocatie, kopY, titelY, fotoOnder, fotoRuimte: fotoBoven - fotoOnder };
   }
 
-  const indeling = { staand: fotobladIndeling(false), liggend: fotobladIndeling(true) };
+  const indelingen = fotobladen.map(({ liggend }, index) => fotobladIndeling(liggend, index === 0));
   const fotoLangeZijde = { staand: Number.POSITIVE_INFINITY, liggend: Number.POSITIVE_INFINITY };
-  for (const { beeld, liggend, titel } of fotobladen) {
+  for (const [index, { beeld, liggend, titel }] of fotobladen.entries()) {
     const richting = liggend ? "liggend" : "staand";
-    const { inhoudW, fotoRuimte } = indeling[richting];
+    const { inhoudW, fotoRuimte } = indelingen[index];
     if (fotoRuimte <= 0) throw new Error(`${titel}: de foto-omschrijving is te lang voor één A4-blad.`);
     const maximaal = liggend
       ? Math.min(inhoudW, fotoRuimte * beeld.width / beeld.height)
@@ -321,17 +327,19 @@ export async function maakAfstappingPdfBuffer(
     fotoLangeZijde[richting] = Math.min(fotoLangeZijde[richting], maximaal);
   }
 
-  for (const { foto, beeld, liggend, titel, bijschrift } of fotobladen) {
+  for (const [index, { foto, beeld, liggend, titel, bijschrift }] of fotobladen.entries()) {
     const richting = liggend ? "liggend" : "staand";
-    const { bladW, bladH, inhoudW, regelsLocatie, kopY, fotoOnder, fotoRuimte } = indeling[richting];
+    const { bladW, bladH, inhoudW, regelsLocatie, kopY, titelY, fotoOnder, fotoRuimte } = indelingen[index];
     const blad = pdf.addPage([bladW, bladH]);
     fotopaginas.add(blad);
-    blad.drawText("FOTODOSSIER", { x: FOTO_MARGE, y: kopY, size: 10, font: vet, color: BLAUW });
-    blad.drawText(titel, { x: bladW - FOTO_MARGE - vet.widthOfTextAtSize(titel, 11), y: kopY, size: 11, font: vet, color: INKT });
-    blad.drawText("Foto’s genomen door sociaal inspecteur Bart Degroote", { x: FOTO_MARGE, y: kopY - 17, size: 9.5, font: normaal, color: SUB });
-    regelsLocatie.forEach((regel, index) => {
-      blad.drawText(regel, { x: FOTO_MARGE, y: kopY - 30 - index * 12.5, size: 9.5, font: normaal, color: SUB });
-    });
+    if (index === 0) {
+      blad.drawText("FOTODOSSIER", { x: FOTO_MARGE, y: kopY, size: 10, font: vet, color: BLAUW });
+      blad.drawText(`Foto’s genomen door sociaal inspecteur Bart Degroote op ${datumAfstapping}`, { x: FOTO_MARGE, y: kopY - 17, size: 9.5, font: normaal, color: SUB });
+      regelsLocatie.forEach((regel, volgnummer) => {
+        blad.drawText(regel, { x: FOTO_MARGE, y: kopY - 30 - volgnummer * 12.5, size: 9.5, font: normaal, color: SUB });
+      });
+    }
+    blad.drawText(titel, { x: FOTO_MARGE, y: titelY, size: 11, font: vet, color: INKT });
     // Maak de breedte van liggende en de hoogte van staande foto's
     // onderling gelijk, zonder zichtbare beeldinformatie bij te snijden.
     const schaal = fotoLangeZijde[richting] / (liggend ? beeld.width : beeld.height);
@@ -357,7 +365,8 @@ export async function maakAfstappingPdfBuffer(
     const rechtsX = blad.getWidth() - marge;
     blad.drawLine({ start: { x: marge, y: 48 }, end: { x: rechtsX, y: 48 }, thickness: 0.55, color: LIJN });
     const rechts = `Pagina ${index + 1}/${paginas.length}`;
-    blad.drawText(`${basis.flow}  |  Product ${AFSTAPPING_PRODUCTNUMMER}`, { x: marge, y: 33, font: normaal, size: 8, color: BLAUW });
+    const voetLinks = index === 0 ? basis.flow : `${basis.flow}  |  Product ${AFSTAPPING_PRODUCTNUMMER}`;
+    blad.drawText(voetLinks, { x: marge, y: 33, font: normaal, size: 8, color: BLAUW });
     blad.drawText(rechts, { x: rechtsX - normaal.widthOfTextAtSize(rechts, 8), y: 33, font: normaal, size: 8, color: BLAUW });
   });
   return new Uint8Array(await pdf.save());

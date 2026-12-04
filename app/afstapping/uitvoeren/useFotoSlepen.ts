@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+
+import { bepaalFotoInvoegplek, doelFotoVoorInvoegplek, type FotoInvoegplek } from "@/lib/afstapping-foto-invoegplek";
 
 type Sleepgebaar = {
   id: string;
@@ -8,38 +10,55 @@ type Sleepgebaar = {
   x: number;
   y: number;
   actief: boolean;
-  doel: string | null;
+  actieBalk: Element | null;
 };
 
-function zoekDoel(x: number, y: number) {
-  return document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-dossierfoto-id]")?.dataset.dossierfotoId ?? null;
+function onderrand(sleep: Sleepgebaar) {
+  return Math.min(window.innerHeight, sleep.actieBalk?.getBoundingClientRect().top ?? window.innerHeight);
 }
 
-export function useFotoSlepen(onVerplaats: (id: string, doel: string) => void) {
-  const [sleepbeeld, setSleepbeeld] = useState<{ id: string; doel: string | null } | null>(null);
+function zelfdePlek(a: FotoInvoegplek | null, b: FotoInvoegplek | null) {
+  return a === b || (a && b && a.positie === b.positie && a.richting === b.richting &&
+    a.x === b.x && a.y === b.y && a.lengte === b.lengte);
+}
+
+export function useFotoSlepen(rasterRef: RefObject<HTMLOListElement | null>, onVerplaats: (id: string, doel: string) => void) {
+  const [sleepbeeld, setSleepbeeld] = useState<{ id: string; plek: FotoInvoegplek | null } | null>(null);
   const gebaar = useRef<Sleepgebaar | null>(null);
   const frame = useRef(0);
   const gesleept = useRef(false);
-  const onderrand = useRef(0);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  function toonDoel(sleep: Sleepgebaar, doel: string | null) {
-    if (sleep.doel === doel) return;
-    sleep.doel = doel;
-    setSleepbeeld({ id: sleep.id, doel });
+  function meetPlek(sleep: Sleepgebaar) {
+    const raster = rasterRef.current;
+    const grens = onderrand(sleep);
+    if (!raster || sleep.y < 0 || sleep.y >= grens) return null;
+    const kaarten = Array.from(raster.querySelectorAll<HTMLElement>("[data-dossierfoto-id]"));
+    const plek = bepaalFotoInvoegplek(
+      raster.getBoundingClientRect(), kaarten.map((kaart) => kaart.getBoundingClientRect()), sleep.x, sleep.y,
+    );
+    return plek ? { plek, kaarten } : null;
+  }
+
+  function toonPlek(sleep: Sleepgebaar) {
+    const plek = meetPlek(sleep)?.plek ?? null;
+    setSleepbeeld((huidig) => huidig?.id === sleep.id && zelfdePlek(huidig.plek, plek)
+      ? huidig
+      : { id: sleep.id, plek });
   }
 
   function scrollAanRand() {
     const sleep = gebaar.current;
     if (!sleep?.actief) return;
     const rand = 64;
+    const grens = onderrand(sleep);
     const boven = sleep.y < rand && sleep.y >= 0;
-    const onder = sleep.y > onderrand.current - rand && sleep.y < onderrand.current + 20;
+    const onder = sleep.y > grens - rand && sleep.y < grens + 20;
     if (boven || onder) {
-      const afstand = boven ? Math.max(-18, (sleep.y - rand) / 4) : Math.min(18, (sleep.y - onderrand.current + rand) / 4);
+      const afstand = boven ? Math.max(-18, (sleep.y - rand) / 4) : Math.min(18, (sleep.y - grens + rand) / 4);
       window.scrollBy({ top: afstand, behavior: "instant" });
-      toonDoel(sleep, zoekDoel(sleep.x, Math.min(sleep.y, onderrand.current - 1)));
+      toonPlek(sleep);
     }
     frame.current = requestAnimationFrame(scrollAanRand);
   }
@@ -48,9 +67,10 @@ export function useFotoSlepen(onVerplaats: (id: string, doel: string) => void) {
     if (!event.isPrimary || event.button !== 0 || gebaar.current) return;
     const { pointerId, clientX: x, clientY: y } = event;
     gesleept.current = false;
-    onderrand.current = document.querySelector("[data-afstapping-acties]")?.getBoundingClientRect().top ?? window.innerHeight;
-    onderrand.current = Math.min(onderrand.current, window.innerHeight);
-    gebaar.current = { id, pointerId, startX: x, startY: y, x, y, actief: false, doel: id };
+    gebaar.current = {
+      id, pointerId, startX: x, startY: y, x, y, actief: false,
+      actieBalk: document.querySelector("[data-afstapping-acties]"),
+    };
     event.currentTarget.setPointerCapture(pointerId);
   }
 
@@ -63,10 +83,9 @@ export function useFotoSlepen(onVerplaats: (id: string, doel: string) => void) {
       if (Math.hypot(sleep.x - sleep.startX, sleep.y - sleep.startY) < 6) return;
       sleep.actief = true;
       gesleept.current = true;
-      setSleepbeeld({ id: sleep.id, doel: sleep.id });
       frame.current = requestAnimationFrame(scrollAanRand);
     }
-    toonDoel(sleep, zoekDoel(sleep.x, Math.min(sleep.y, onderrand.current - 1)));
+    toonPlek(sleep);
   }
 
   function stop(event: PointerEvent<HTMLButtonElement>, neerzetten: boolean) {
@@ -76,9 +95,12 @@ export function useFotoSlepen(onVerplaats: (id: string, doel: string) => void) {
     cancelAnimationFrame(frame.current);
     if (!sleep.actief) return;
     setSleepbeeld(null);
-    if (!neerzetten || event.clientY < 0 || event.clientY > onderrand.current + 20) return;
-    const doel = zoekDoel(event.clientX, Math.min(event.clientY, onderrand.current - 1));
-    if (doel && doel !== sleep.id) onVerplaats(sleep.id, doel);
+    if (!neerzetten) return;
+    const meting = meetPlek({ ...sleep, x: event.clientX, y: event.clientY });
+    if (!meting) return;
+    const ids = meting.kaarten.map((kaart) => kaart.dataset.dossierfotoId ?? "");
+    const doel = doelFotoVoorInvoegplek(ids, sleep.id, meting.plek.positie);
+    if (doel) onVerplaats(sleep.id, doel);
   }
 
   return { sleepbeeld, begin, beweeg, stop, wasSleepgebaar: () => gesleept.current };
