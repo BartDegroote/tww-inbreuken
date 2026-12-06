@@ -1,6 +1,7 @@
 import { LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 
 import type { AfstappingAanvulling, AfstappingOpmerking, Slachtoffergegevens } from "@/app/afstapping/actions";
+import { labelArbeidsauditoraat, valideerArbeidsauditoraat } from "@/lib/afstapping-arbeidsauditoraat";
 import { ARBEIDSMIDDEL_FOTOS, type AfstappingFotoCategorie, type FotoMarkering, type FotoPijl } from "@/lib/afstapping-fotos";
 import { OMGEVINGSFACTOREN } from "@/lib/afstapping-omgeving";
 import { ANDERE_HOEDANIGHEDEN } from "@/lib/afstapping-ondernemingen";
@@ -195,6 +196,8 @@ export async function maakAfstappingPdfBuffer(
   gegevens: AfstappingPdfGegevens,
   onFoto?: (nummer: number, totaal: number) => void,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  const auditoraat = valideerArbeidsauditoraat(gegevens.aanvulling.arbeidsauditoraat);
+  if ("fout" in auditoraat) throw new Error(auditoraat.fout);
   const [bron, pdf, { default: fontkit }] = await Promise.all([
     PDFDocument.load(letterbron), PDFDocument.create(), import("@pdf-lib/fontkit"),
   ]);
@@ -364,6 +367,13 @@ export async function maakAfstappingPdfBuffer(
   if (opmerkingen.length) {
     onderdeel("Andere opmerkingen", { sub: true });
     opmerkingen.forEach((opmerking, index) => tekst(`${index + 1}. ${opmerking.tekst.trim()}`));
+  }
+
+  const { afdeling, naam: auditoraatNaam } = auditoraat.keuze;
+  if (afdeling || auditoraatNaam) {
+    onderdeel("Arbeidsauditoraat");
+    veld("Afdeling", labelArbeidsauditoraat(afdeling));
+    veld("Naam", auditoraatNaam);
   }
 
   onderdeel("Acties", { sub: true, labelRechts: aanvulling.werkgeverGeinformeerd ? undefined : "Nog uit te voeren" });

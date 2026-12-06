@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import type { AfstappingAanvulling } from "@/app/afstapping/actions";
+import { ARBEIDSAUDITORAAT_AFDELINGEN, isArbeidsauditoraatAfdeling, MAX_AUDITORAAT_NAAM } from "@/lib/afstapping-arbeidsauditoraat";
 import {
   ARBEIDSMIDDEL_FOTOS,
   MAX_ARBEIDSMIDDEL_VELD,
@@ -29,6 +30,7 @@ export type FotoConcept = AfstappingFoto & { url: string; bestand?: File };
 type Props = {
   adres: string;
   aanvulling: AfstappingAanvulling;
+  auditoraatNaamopties: string[];
   fotos: FotoConcept[];
   kanFotosToevoegen: boolean;
   onWijzig: (aanvulling: AfstappingAanvulling) => void;
@@ -89,7 +91,9 @@ function VerwijderFoto({ titel, onClick }: { titel: string; onClick: () => void 
   );
 }
 
-export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosToevoegen, onWijzig, onVoegFotosToe, onWijzigBijschrift, onWijzigMarkeringen, onVerwijderFoto, onVerplaatsFoto }: Props) {
+export default function AfstappingDetails({ adres, aanvulling, auditoraatNaamopties, fotos, kanFotosToevoegen, onWijzig, onVoegFotosToe, onWijzigBijschrift, onWijzigMarkeringen, onVerwijderFoto, onVerplaatsFoto }: Props) {
+  const [andereAuditoraatNaam, setAndereAuditoraatNaam] = useState(false);
+  const auditoraat = aanvulling.arbeidsauditoraat;
   const [openNotities, setOpenNotities] = useState<Partial<Record<Omgevingsfactor, boolean>>>({});
   const [teMarkeren, setTeMarkeren] = useState<{ id: string; titel: string } | null>(null);
   const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
@@ -326,6 +330,46 @@ export default function AfstappingDetails({ adres, aanvulling, fotos, kanFotosTo
           )}
           </div>
         )}
+      </section>
+
+      <section id="afstapping-arbeidsauditoraat" className={kader} aria-labelledby="arbeidsauditoraat-titel">
+        <h2 id="arbeidsauditoraat-titel" className="text-lg font-bold text-slate-950">Arbeidsauditoraat</h2>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <label className="block min-w-0 text-sm font-semibold text-slate-700">
+            Afdeling
+            <select className={`mt-1.5 ${veld}`} value={auditoraat.afdeling} onChange={(event) => {
+              const keuze = event.target.value;
+              onWijzig({ ...aanvulling, arbeidsauditoraat: { ...auditoraat, afdeling: isArbeidsauditoraatAfdeling(keuze) ? keuze : "" } });
+            }}>
+              <option value="">Kies een afdeling</option>
+              {ARBEIDSAUDITORAAT_AFDELINGEN.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            </select>
+          </label>
+          <div className="min-w-0">
+            <label className="block text-sm font-semibold text-slate-700">
+              Naam
+              <select className={`mt-1.5 ${veld}`} value={andereAuditoraatNaam ? "anders" : auditoraat.naam ? `naam:${auditoraat.naam}` : ""} onChange={(event) => {
+                const keuze = event.target.value;
+                setAndereAuditoraatNaam(keuze === "anders");
+                onWijzig({ ...aanvulling, arbeidsauditoraat: { ...auditoraat, naam: keuze.startsWith("naam:") ? keuze.slice(5) : "" } });
+              }}>
+                <option value="">Kies een naam</option>
+                {auditoraatNaamopties.map((naam) => <option key={naam} value={`naam:${naam}`}>{naam}</option>)}
+                {!andereAuditoraatNaam && auditoraat.naam && !auditoraatNaamopties.includes(auditoraat.naam)
+                  ? <option value={`naam:${auditoraat.naam}`}>{auditoraat.naam}</option> : null}
+                <option value="anders">Andere naam invoeren…</option>
+              </select>
+            </label>
+            {andereAuditoraatNaam ? (
+              <label className="mt-2 block text-sm font-semibold text-slate-700">
+                Nieuwe naam
+                <input className={`mt-1.5 ${veld}`} maxLength={MAX_AUDITORAAT_NAAM} value={auditoraat.naam} onChange={(event) =>
+                  onWijzig({ ...aanvulling, arbeidsauditoraat: { ...auditoraat, naam: event.target.value } })
+                } />
+              </label>
+            ) : null}
+          </div>
+        </div>
       </section>
 
       <section className={kader} aria-labelledby="acties-titel">

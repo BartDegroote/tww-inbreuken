@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import AppBalk from "@/app/componenten/AppBalk";
+import { arbeidsauditoraatNaamopties, isArbeidsauditoraatAfdeling } from "@/lib/afstapping-arbeidsauditoraat";
 import { leesAfstappingDocumenten } from "@/lib/afstapping-documenten";
 import { leesFotoMarkeringen, leesFotoPijlen } from "@/lib/afstapping-fotos";
 import { leesOmgevingscheck } from "@/lib/afstapping-omgeving";
@@ -23,15 +24,23 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
   const id = (await searchParams).id;
   if (!id) notFound();
 
-  const afstapping = await prisma.afstapping.findFirst({
-    where: { id, gebruikerId: gebruiker.id, verwijderdOp: null },
-    include: {
-      fotos: {
-        select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },
-        orderBy: { volgorde: "asc" },
+  const [afstapping, auditoraatPersonen] = await Promise.all([
+    prisma.afstapping.findFirst({
+      where: { id, gebruikerId: gebruiker.id, verwijderdOp: null },
+      include: {
+        fotos: {
+          select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },
+          orderBy: { volgorde: "asc" },
+        },
       },
-    },
-  });
+    }),
+    prisma.afstapping.groupBy({
+      by: ["arbeidsauditoraatNaam"],
+      where: { gebruikerId: gebruiker.id, verwijderdOp: null, arbeidsauditoraatNaam: { not: null } },
+      orderBy: [{ _max: { gewijzigdOp: "desc" } }, { arbeidsauditoraatNaam: "asc" }],
+      take: 100,
+    }),
+  ]);
   if (!afstapping) notFound();
 
   const personen = leesAfstappingPersonen(afstapping.ontmoetePersonen);
@@ -57,6 +66,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
           }}
           initielePersonen={personen}
           initieleOpmerkingen={opmerkingen}
+          auditoraatNaamopties={arbeidsauditoraatNaamopties(auditoraatPersonen.map(({ arbeidsauditoraatNaam }) => arbeidsauditoraatNaam))}
           initieleAanvulling={{
             ongevalsomschrijving: afstapping.ongevalsomschrijving,
             merkType: afstapping.arbeidsmiddelMerkType,
@@ -65,6 +75,10 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
             werkgeverGeinformeerd: afstapping.werkgeverGeinformeerd,
             ondernemingen: leesAfstappingOndernemingen(afstapping.betrokkenOndernemingen),
             ontvangenDocumenten: leesAfstappingDocumenten(afstapping.ontvangenDocumenten),
+            arbeidsauditoraat: {
+              afdeling: isArbeidsauditoraatAfdeling(afstapping.arbeidsauditoraatAfdeling) ? afstapping.arbeidsauditoraatAfdeling : "",
+              naam: afstapping.arbeidsauditoraatNaam ?? "",
+            },
           }}
           initieleFotos={afstapping.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [], pijlen: leesFotoPijlen(foto.pijlen) ?? [] }))}
           heeftSlachtofferRrn={Boolean(afstapping.slachtofferRrnVersleuteld)}

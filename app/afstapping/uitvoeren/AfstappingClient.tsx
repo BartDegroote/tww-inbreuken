@@ -38,6 +38,7 @@ type Props = {
   heeftSlachtofferRrn: boolean;
   rrnOpslagIngeschakeld: boolean;
   initieleAanvulling: AfstappingAanvulling;
+  auditoraatNaamopties: string[];
   initieleFotos: AfstappingFoto[];
 };
 
@@ -91,7 +92,7 @@ function Kaart({
   );
 }
 
-export default function AfstappingClient({ afstapping, initielePersonen, initieleOpmerkingen, initieelSlachtoffer, heeftSlachtofferRrn, rrnOpslagIngeschakeld, initieleAanvulling, initieleFotos }: Props) {
+export default function AfstappingClient({ afstapping, initielePersonen, initieleOpmerkingen, initieelSlachtoffer, heeftSlachtofferRrn, rrnOpslagIngeschakeld, initieleAanvulling, auditoraatNaamopties, initieleFotos }: Props) {
   const [openPaneel, setOpenPaneel] = useState<Paneel | null>(null);
   const [documentenOpen, setDocumentenOpen] = useState(false);
   const [personen, setPersonen] = useState(initielePersonen);
@@ -248,6 +249,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
       if (resultaat?.fout) {
         setFout(resultaat.fout);
         if (resultaat.paneel === "documenten") setDocumentenOpen(true);
+        else if (resultaat.paneel === "arbeidsauditoraat") document.getElementById("afstapping-arbeidsauditoraat")?.scrollIntoView({ block: "nearest" });
         else setOpenPaneel(resultaat.paneel);
         return;
       }
@@ -429,6 +431,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
       <AfstappingDetails
         adres={afstapping.adres}
         aanvulling={aanvulling}
+        auditoraatNaamopties={auditoraatNaamopties}
         fotos={fotos}
         kanFotosToevoegen={!bezig && !exportBezig}
         onWijzig={setAanvulling}

@@ -61,6 +61,8 @@ model Afstapping {
   ontmoetePersonen     Json       @default("[]")
   betrokkenOndernemingen Json     @default("[]")
   ontvangenDocumenten  Json       @default("[]")
+  arbeidsauditoraatAfdeling String?
+  arbeidsauditoraatNaam String?
   andereOpmerkingen    Json       @default("[]")
   verwijderdOp         DateTime?
   fotos                AfstappingFoto[]

@@ -46,6 +46,7 @@ const start: AfstappingPdfGegevens = {
   slachtoffer: { voornaam: "Voornaam", naam: "Voorbeeld", ongevalsdatum: "2026-12-03" },
   aanvulling: {
     ongevalsomschrijving: "Tijdens de afstapping werden de werkpost en de bediening bekeken. Foto 1 toont de positie van de bediening.",
+    arbeidsauditoraat: { afdeling: "", naam: "" },
     merkType: "Voorbeeldmodel",
     serienummer: "TEST-2026-04",
     omgevingscheck: { verlichting: { gecontroleerd: true, notitie: "Plaatselijke verlichting ter hoogte van de bediening." } },
@@ -134,6 +135,27 @@ test("50 foto’s krijgen elk een eigen A4 met de juiste oriëntatie", async () 
   assert.equal(pdf.catalog.get(PDFName.of("AcroForm")), undefined);
 });
 
+test("Arbeidsauditoraat verschijnt alleen indien ingevuld, en staat vóór Acties", async (t) => {
+  const origineel = PDFPage.prototype.drawText;
+  const tekenTekst = t.mock.method(PDFPage.prototype, "drawText", function (this: PDFPage, ...args: Parameters<typeof origineel>) {
+    return origineel.apply(this, args);
+  });
+  await maakAfstappingPdfBuffer(hoofding, bron, start);
+  assert.ok(!tekenTekst.mock.calls.some(({ arguments: [tekst] }) => tekst === "Arbeidsauditoraat"));
+  tekenTekst.mock.resetCalls();
+  await maakAfstappingPdfBuffer(hoofding, bron, {
+    ...start,
+    aanvulling: { ...start.aanvulling, arbeidsauditoraat: { afdeling: "DENDERMONDE", naam: "Eline BOSMAN" } },
+  });
+  const regels = tekenTekst.mock.calls.map(({ arguments: [tekst] }) => tekst);
+  const titel = regels.indexOf("Arbeidsauditoraat");
+  assert.ok(titel !== -1 && titel < regels.indexOf("Acties"));
+  assert.deepEqual(regels.slice(titel + 1, titel + 3), [
+    "Afdeling: Arbeidsauditoraat Gent – afdeling Dendermonde",
+    "Naam: Eline BOSMAN",
+  ]);
+});
+
 test("Ook arbeidsmiddelfoto’s krijgen een apart blad met de oriëntatie van het beeld", async () => {
   const bytes = await maakAfstappingPdfBuffer(hoofding, bron, {
     ...start, fotos: [{ ...foto(1), categorie: "ARBEIDSMIDDEL" }, { ...foto(2), categorie: "IDENTIFICATIEPLAATJE" }],
@@ -171,6 +193,7 @@ if (voorbeeldPad) {
     ...start,
     aanvulling: {
       ...start.aanvulling,
+      arbeidsauditoraat: { afdeling: "DENDERMONDE", naam: "Voornaam VOORBEELD" },
       werkgeverGeinformeerd: process.env.TWW_AFSTAPPING_PDF_TEST_OPEN_ACTIE !== "1",
       ondernemingen: [
         ...start.aanvulling.ondernemingen.map((onderneming) => ({ ...onderneming, kbo: "0123456749" })),

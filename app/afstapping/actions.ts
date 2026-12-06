@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { valideerArbeidsauditoraat, type AfstappingArbeidsauditoraat } from "@/lib/afstapping-arbeidsauditoraat";
 import { leesAfstappingDocumenten, valideerAfstappingDocumenten, type AfstappingDocument } from "@/lib/afstapping-documenten";
 import {
   FOTO_ID_PATROON,
@@ -42,10 +43,12 @@ export type AfstappingAanvulling = {
   werkgeverGeinformeerd: boolean;
   ondernemingen: AfstappingOnderneming[];
   ontvangenDocumenten: AfstappingDocument[];
+  arbeidsauditoraat: AfstappingArbeidsauditoraat;
 };
 
-type AfstappingOpslagAanvulling = Omit<AfstappingAanvulling, "ontvangenDocumenten"> &
-  Partial<Pick<AfstappingAanvulling, "ontvangenDocumenten">>;
+type OptioneleOpslagvelden = "ontvangenDocumenten" | "arbeidsauditoraat";
+type AfstappingOpslagAanvulling = Omit<AfstappingAanvulling, OptioneleOpslagvelden> &
+  Partial<Pick<AfstappingAanvulling, OptioneleOpslagvelden>>;
 
 function geldigeDatum(datum: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(datum);
@@ -125,7 +128,7 @@ export async function bewaarAfstapping(
   aanvulling: AfstappingOpslagAanvulling,
   fotoWijzigingen: AfstappingFotoWijziging[],
   verwijderdeFotoIds: string[],
-): Promise<{ fout: string; paneel: "personen" | "slachtoffer" | "ondernemingen" | "documenten" } | undefined> {
+): Promise<{ fout: string; paneel: "personen" | "slachtoffer" | "ondernemingen" | "documenten" | "arbeidsauditoraat" } | undefined> {
   const gebruiker = await vereisGebruiker();
   const slachtofferVoornaam = slachtoffer.voornaam.trim();
   const slachtofferNaam = slachtoffer.naam.trim();
@@ -193,6 +196,8 @@ export async function bewaarAfstapping(
   const validatieDocumenten = aanvulling.ontvangenDocumenten === undefined ? undefined
     : valideerAfstappingDocumenten(aanvulling.ontvangenDocumenten, ondernemingIds);
   if (validatieDocumenten && "fout" in validatieDocumenten) return { fout: validatieDocumenten.fout, paneel: "documenten" };
+  const auditoraat = aanvulling.arbeidsauditoraat === undefined ? undefined : valideerArbeidsauditoraat(aanvulling.arbeidsauditoraat);
+  if (auditoraat && "fout" in auditoraat) return { fout: auditoraat.fout, paneel: "arbeidsauditoraat" };
   const andereOpmerkingen = normaliseerOpmerkingen(opmerkingen);
   const opslagfout = await prisma.$transaction(async (transactie) => {
     if (!validatieDocumenten) {
@@ -227,6 +232,10 @@ export async function bewaarAfstapping(
         ontmoetePersonen,
         betrokkenOndernemingen: ondernemingen,
         ...(validatieDocumenten && { ontvangenDocumenten: validatieDocumenten.documenten }),
+        ...(auditoraat && {
+          arbeidsauditoraatAfdeling: auditoraat.keuze.afdeling || null,
+          arbeidsauditoraatNaam: auditoraat.keuze.naam || null,
+        }),
         andereOpmerkingen,
       },
     });
