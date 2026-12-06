@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 
-import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, PDFPage } from "pdf-lib";
 
 import { maakAfstappingPdfBestandsnaam, maakAfstappingPdfBuffer, type AfstappingPdfGegevens } from "../lib/afstapping-pdf-export";
 import { verplaatsDossierfoto } from "../lib/afstapping-fotos";
@@ -89,6 +89,31 @@ test("Een afstapping zonder foto’s is een vaste PDF met product 516", async ()
   assert.equal(pdf.getTitle(), "Afstappingsverslag 516 - 02/2026/412");
   assert.equal(pdf.catalog.get(PDFName.of("AcroForm")), undefined);
   assert.equal(maakAfstappingPdfBestandsnaam(start.basis.flow, "Voorbeeldonderneming"), "02 2026 412 516 VOORBEELDONDERNEMING.pdf");
+});
+
+test("De tekstmarge is 20 mm en de gekoppelde onderneming staat in donkergrijze vierkante haakjes", async (t) => {
+  const origineel = PDFPage.prototype.drawText;
+  const tekenTekst = t.mock.method(PDFPage.prototype, "drawText", function (this: PDFPage, ...args: Parameters<typeof origineel>) {
+    return origineel.apply(this, args);
+  });
+  await maakAfstappingPdfBuffer(hoofding, bron, {
+    ...start,
+    personen: [
+      ...start.personen,
+      { ...start.personen[0], id: "persoon-2", voornaam: "Noa", ondernemingId: "" },
+    ],
+  });
+  const getekend = tekenTekst.mock.calls.map(({ arguments: args }) => args);
+  const [, titel] = getekend.find(([tekst]) => tekst === "Afstappingsverslag") ?? [];
+  assert.equal(titel?.x, 56.7);
+  const [, persoon] = getekend.find(([tekst]) => tekst === "de heer Rik VAN TEST, productiemanager ") ?? [];
+  const [, bedrijf] = getekend.find(([tekst]) => tekst === "[Voorbeeldonderneming]") ?? [];
+  assert.ok(persoon?.x !== undefined && bedrijf?.x !== undefined);
+  assert.ok(bedrijf.x > persoon.x);
+  assert.equal(bedrijf.y, persoon.y);
+  assert.deepEqual(bedrijf.color, { type: "RGB", red: 0.32, green: 0.37, blue: 0.44 });
+  assert.equal(getekend.filter(([tekst]) => tekst.startsWith("[")).length, 1);
+  assert.ok(getekend.some(([tekst]) => tekst === "de heer Noa VAN TEST, productiemanager"));
 });
 
 test("50 foto’s krijgen elk een eigen A4 met de juiste oriëntatie", async () => {

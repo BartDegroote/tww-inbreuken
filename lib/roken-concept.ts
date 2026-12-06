@@ -83,7 +83,7 @@ export function rokenConceptKenmerken(formulier: RokenConceptFormulier): { flow:
 }
 
 export function maakRokenLeasingmail(flow: string, nummerplaat: string, naam: string) {
-  const onderwerp = `Vraag om identificatie leasingnemer – ${nummerplaat} – ref. ${flow}`;
+  const onderwerp = `${flow} – Vraag om identificatie leasingnemer`;
   const tekst = [
     "Geachte heer, mevrouw,",
     `In het kader van een onderzoek door onze inspectiedienst heb ik de Kruispuntbank van de Voertuigen (KBV) geraadpleegd. Uit deze raadpleging blijkt dat het voertuig met nummerplaat ${nummerplaat} op naam van uw onderneming is ingeschreven.`,

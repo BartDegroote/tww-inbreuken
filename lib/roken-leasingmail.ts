@@ -5,6 +5,7 @@ export const LEASINGCONTACTEN = [
   { id: "arval", naam: "Arval Belgium", adres: "fines.be@arval.be", bron: "https://www.arval.be/klantentoegang/bekeuringen-veelgestelde-vragen-0" },
   { id: "athlon", naam: "Athlon Belgium", adres: "driverdesk.belgium@athlon.com", bron: "https://www.athlon.com/be/contacteer-ons/algemeen-aanvraagformulier/" },
   { id: "ayvens", naam: "Ayvens Belgium", adres: "be@ayvens.com", bron: "https://www.ayvens.com/en-be/services-and-faq/" },
+  { id: "fraikin", naam: "FRAIKIN BELGIUM TRUCK RENTING nv", adres: "info@fraikin.be", bron: "https://rent.fraikin.be/locaties/fraikin-wommelgem-be" },
   { id: "jent", naam: "J&T Autolease België", adres: "info@jentautolease.be", bron: "https://www.vanmossel.be/vestigingen/jt-autolease-belgie" },
   { id: "kbc", naam: "KBC Autolease nv", adres: "contact@kbcautolease.be", bron: "https://www.kbc.be/autolease/en/fleet-manager/digital-invoicing.html" },
   { id: "van-mossel", naam: "Van Mossel Autolease België", adres: "autolease@vanmossel.be", bron: "https://www.vanmossel.be/vestigingen/van-mossel-autolease-belgie" },

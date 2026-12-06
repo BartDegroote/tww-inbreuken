@@ -1,10 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
+import RokenLeasingmail from "../app/105-roken/RokenLeasingmail";
+import { maakRokenLeasingmail } from "../lib/roken-concept";
 import { LEASINGCONTACTEN, maakLeasingEml, maakLeasingMailto, TWW_OOST_VLAANDEREN_CC } from "../lib/roken-leasingmail";
 
 const kbc = "contact@kbcautolease.be";
-const mail = { onderwerp: "Leasingnemer – 1-ABC-123 – ref. 02/2026/0042", tekst: "Geachte heer, mevrouw,\n\nBedankt voor uw medewerking.\n\nAlex Dées" };
+const mail = maakRokenLeasingmail("02/2026/0042", "1-ABC-123", "Alex Dées");
+
+test("De pop-up toont de keuzelijst en Outlook-actie, maar geen mailvoorbeeld", () => {
+  const html = renderToStaticMarkup(createElement(RokenLeasingmail, { mail, onSluit: () => {} }));
+  assert.match(html, /<select\b/);
+  assert.match(html, /<option value="kbc">KBC Autolease nv<\/option>/);
+  assert.match(html, /<option value="fraikin">FRAIKIN BELGIUM TRUCK RENTING nv<\/option>/);
+  assert.match(html, /<a role="link" aria-disabled="true"[^>]*>.*Openen in Outlook<\/a>/);
+  assert.doesNotMatch(html, /Vraag om identificatie leasingnemer|Geachte heer|1-ABC-123|mailto:/);
+});
 
 test("KBC vult het opgegeven adres in en de mailkoppeling geeft het vaste cc-adres door", () => {
   assert.equal(LEASINGCONTACTEN.find(({ id }) => id === "kbc")?.adres, kbc);
@@ -15,6 +28,12 @@ test("KBC vult het opgegeven adres in en de mailkoppeling geeft het vaste cc-adr
   assert.equal(params.get("cc"), TWW_OOST_VLAANDEREN_CC);
   assert.equal(params.get("subject"), mail.onderwerp);
   assert.equal(params.get("body"), mail.tekst.replaceAll("\n", "\r\n"));
+});
+
+test("Fraikin vult info@fraikin.be in bij openen in Outlook", () => {
+  const fraikin = LEASINGCONTACTEN.find(({ id }) => id === "fraikin");
+  assert.ok(fraikin);
+  assert.match(maakLeasingMailto(fraikin.adres, mail) ?? "", /^mailto:info@fraikin\.be\?/);
 });
 
 test("Een aangepast of nog leeg adres werkt voor de mailkoppeling en het Outlook-concept", () => {

@@ -15,8 +15,8 @@ const H = 841.89;
 const BRIEFHOOFD_BOVEN = 36;
 // Rechterrand van de afzendergegevens in het briefhoofd.
 const BRIEFHOOFD_RECHTS = 39.25;
-const LINKS = 72;
-const W_TEKST = W - LINKS * 2;
+const TEKST_MARGE = 56.7; // 20 mm aan elke zijkant op A4.
+const W_TEKST = W - TEKST_MARGE * 2;
 const ONDER = 66;
 const FOTO_MARGE = 32;
 const BIJSCHRIFT_GROOTTE = 10.5;
@@ -40,7 +40,7 @@ type FotoBlad = {
   liggend: boolean;
   bijschrift: PdfTekstregel[];
 };
-type PdfTekstregel = { tekst: string; laatsteInAlinea: boolean };
+type PdfTekstregel = { tekst: string; laatsteInAlinea: boolean; grijsVanaf?: number };
 
 export type AfstappingPdfGegevens = {
   basis: { onderneming: string; adres: string; datum: string; flow: string };
@@ -105,6 +105,14 @@ function tekenTekstregel(
 ) {
   if (!regel.tekst) return;
   const { x, y, breedte, size, font, color, uitvullen } = stijl;
+  if (regel.grijsVanaf !== undefined) {
+    const begin = regel.tekst.slice(0, regel.grijsVanaf);
+    if (begin) blad.drawText(begin, { x, y, size, font, color });
+    blad.drawText(regel.tekst.slice(regel.grijsVanaf), {
+      x: x + font.widthOfTextAtSize(begin, size), y, size, font, color: SUB,
+    });
+    return;
+  }
   const woorden = uitvullen && !regel.laatsteInAlinea ? regel.tekst.split(" ") : [];
   if (woorden.length < 2) {
     blad.drawText(regel.tekst, { x, y, size, font, color });
@@ -214,8 +222,8 @@ export async function maakAfstappingPdfBuffer(
   function nieuwePagina() {
     pagina = pdf.addPage([W, H]);
     cursor = H - 55;
-    pagina.drawText("AFSTAPPINGSVERSLAG", { x: LINKS, y: cursor, size: 9, font: vet, color: BLAUW });
-    pagina.drawLine({ start: { x: LINKS, y: cursor - 10 }, end: { x: W - LINKS, y: cursor - 10 }, thickness: 0.55, color: LIJN });
+    pagina.drawText("AFSTAPPINGSVERSLAG", { x: TEKST_MARGE, y: cursor, size: 9, font: vet, color: BLAUW });
+    pagina.drawLine({ start: { x: TEKST_MARGE, y: cursor - 10 }, end: { x: W - TEKST_MARGE, y: cursor - 10 }, thickness: 0.55, color: LIJN });
     cursor -= 31;
   }
 
@@ -223,25 +231,34 @@ export async function maakAfstappingPdfBuffer(
     if (cursor - minimum < ONDER) nieuwePagina();
   }
 
-  function tekst(waarde: string, stijl: { font?: PDFFont; grootte?: number; stap?: number; kleur?: typeof INKT; marge?: number; uitvullen?: boolean; opsomming?: "punt" | number } = {}) {
-    const { font = normaal, grootte = 10.5, stap = 15, kleur = INKT, marge = 5, uitvullen = false, opsomming } = stijl;
+  function tekst(waarde: string, stijl: { font?: PDFFont; grootte?: number; stap?: number; kleur?: typeof INKT; marge?: number; uitvullen?: boolean; opsomming?: "punt" | number; grijsNaschrift?: string } = {}) {
+    const { font = normaal, grootte = 10.5, stap = 15, kleur = INKT, marge = 5, uitvullen = false, opsomming, grijsNaschrift } = stijl;
     const inhoud = waarde.trim();
     if (!inhoud) return;
     const inspringing = opsomming === "punt" ? 15 : typeof opsomming === "number" ? 32 : 0;
     const breedte = W_TEKST - inspringing;
     const regels = wrapMetAlineas(inhoud, font, grootte, breedte);
+    const laatste = regels.at(-1);
+    if (grijsNaschrift && laatste) {
+      // Sluit aan op de laatste regel van de persoon, met dezelfde inspringing bij terugloop.
+      const aangevuldeRegels = wrapMetAlineas(`${laatste.tekst} ${grijsNaschrift}`, font, grootte, breedte);
+      regels.splice(-1, 1, ...aangevuldeRegels.map((regel, index) => {
+        const grijsVanaf = index === 0 ? laatste.tekst.length + 1 : 0;
+        return grijsVanaf < regel.tekst.length ? { ...regel, grijsVanaf } : regel;
+      }));
+    }
     for (const [index, regel] of regels.entries()) {
       ruimte(stap);
       if (index === 0 && opsomming === "punt") {
-        pagina.drawCircle({ x: LINKS + 4, y: cursor - grootte * 0.68, size: 1.55, color: SUB });
+        pagina.drawCircle({ x: TEKST_MARGE + 4, y: cursor - grootte * 0.68, size: 1.55, color: SUB });
       } else if (index === 0 && typeof opsomming === "number") {
         const nummer = `${opsomming}.`;
         pagina.drawText(nummer, {
-          x: LINKS + inspringing - 8 - font.widthOfTextAtSize(nummer, grootte),
+          x: TEKST_MARGE + inspringing - 8 - font.widthOfTextAtSize(nummer, grootte),
           y: cursor - grootte, size: grootte, font, color: SUB,
         });
       }
-      tekenTekstregel(pagina, regel, { x: LINKS + inspringing, y: cursor - grootte, breedte, size: grootte, font, color: kleur, uitvullen });
+      tekenTekstregel(pagina, regel, { x: TEKST_MARGE + inspringing, y: cursor - grootte, breedte, size: grootte, font, color: kleur, uitvullen });
       cursor -= stap;
     }
     cursor -= marge;
@@ -252,11 +269,11 @@ export async function maakAfstappingPdfBuffer(
     cursor -= sub ? 4 : 6;
     if (labelRechts) {
       pagina.drawText(labelRechts, {
-        x: W - LINKS - vet.widthOfTextAtSize(labelRechts, 9), y: cursor - 11, size: 9, font: vet, color: SUB,
+        x: W - TEKST_MARGE - vet.widthOfTextAtSize(labelRechts, 9), y: cursor - 11, size: 9, font: vet, color: SUB,
       });
     }
     tekst(titel, { font: vet, grootte: sub ? 10.5 : 12, stap: sub ? 15 : 18, kleur: BLAUW, marge: 2 });
-    pagina.drawLine({ start: { x: LINKS, y: cursor }, end: { x: W - LINKS, y: cursor }, thickness: 0.55, color: LIJN });
+    pagina.drawLine({ start: { x: TEKST_MARGE, y: cursor }, end: { x: W - TEKST_MARGE, y: cursor }, thickness: 0.55, color: LIJN });
     cursor -= 7;
   }
 
@@ -302,7 +319,11 @@ export async function maakAfstappingPdfBuffer(
     for (const persoon of personen) {
       const aanspreking = persoon.aanspreking === "HEER" ? "de heer " : persoon.aanspreking === "MEVROUW" ? "mevrouw " : "";
       const naam = aanspreking + formatteerNaamVoorAfstappingExport(persoon);
-      tekst([naam, persoon.functie.trim(), ondernemingsnamen.get(persoon.ondernemingId)].filter(Boolean).join(", "), { opsomming: "punt" });
+      const onderneming = ondernemingsnamen.get(persoon.ondernemingId);
+      tekst([naam, persoon.functie.trim()].filter(Boolean).join(", "), {
+        opsomming: "punt",
+        grijsNaschrift: onderneming ? `[${onderneming}]` : undefined,
+      });
     }
   }
 
@@ -432,7 +453,7 @@ export async function maakAfstappingPdfBuffer(
 
   const paginas = pdf.getPages();
   paginas.forEach((blad, index) => {
-    const marge = fotopaginas.has(blad) ? FOTO_MARGE : LINKS;
+    const marge = fotopaginas.has(blad) ? FOTO_MARGE : TEKST_MARGE;
     const rechtsX = blad.getWidth() - marge;
     blad.drawLine({ start: { x: marge, y: 48 }, end: { x: rechtsX, y: 48 }, thickness: 0.55, color: LIJN });
     const rechts = `Pagina ${index + 1}/${paginas.length}`;

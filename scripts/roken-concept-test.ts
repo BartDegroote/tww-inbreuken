@@ -35,9 +35,9 @@ test("Onbekende keuzes, onmogelijke datums en te lange invoer worden geweigerd",
   assert.equal(leesRokenConceptFormulier({ ...basis, straatEnNummer: "A\nB" }), null);
 });
 
-test("Laad de opgegeven mailtekst met nummerplaat, flowreferentie en afzender", () => {
+test("Flownummer staat vooraan in het onderwerp en de nummerplaat staat alleen in de mailtekst", () => {
   const mail = maakRokenLeasingmail("02/2026/0042", "1-ABC-123", "Alex Voorbeeld");
-  assert.match(mail.onderwerp, /1-ABC-123.*02\/2026\/0042/);
+  assert.equal(mail.onderwerp, "02/2026/0042 – Vraag om identificatie leasingnemer");
   assert.match(mail.tekst, /^Geachte heer, mevrouw,/);
   assert.match(mail.tekst, /nummerplaat 1-ABC-123 op naam van uw onderneming/);
   assert.match(mail.tekst, /maatschappelijke benaming en het ondernemingsnummer/);
