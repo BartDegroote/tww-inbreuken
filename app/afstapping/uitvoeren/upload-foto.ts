@@ -4,7 +4,7 @@ import {
   MAX_FOTO_BYTES,
 } from "@/lib/afstapping-fotos";
 
-import type { FotoConcept } from "./AfstappingDetails";
+import type { FotoConcept } from "@/lib/afstapping-fotos";
 
 async function maakUpload(bestand: File): Promise<Blob> {
   if (bestand.size <= MAX_FOTO_BYTES && FOTO_MIMETYPES.includes(bestand.type)) return bestand;

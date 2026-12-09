@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import AfstappingPrullenmandActies from "@/app/afstapping/AfstappingPrullenmandActies";
 import AppBalk from "@/app/componenten/AppBalk";
 import { vereisGebruiker } from "@/lib/auth";
 import { maakDossierOverzicht } from "@/lib/openstaande-dossiers";
@@ -15,6 +16,7 @@ type Props = { searchParams: Promise<{ prullenmand?: string; afgerond?: string }
 const typeKleur = {
   Inspectie: "bg-blue-50 text-blue-800",
   Afstapping: "bg-teal-50 text-teal-800",
+  Fotodossier: "bg-indigo-50 text-indigo-800",
   "105 - roken": "bg-amber-50 text-amber-900",
 };
 
@@ -40,9 +42,12 @@ export default async function InspectiesPagina({ searchParams }: Props) {
   }));
   const [inspecties, afstappingen, roken] = await Promise.all([
     inspectiesOphalen,
-    toonOpenstaand ? prisma.afstapping.findMany({
-      where: { gebruikerId: gebruiker.id, verwijderdOp: null },
-      select: { id: true, flow: true, onderneming: true, afstappingsdatum: true, gewijzigdOp: true },
+    toonOpenstaand || toonPrullenmand ? prisma.afstapping.findMany({
+      where: { gebruikerId: gebruiker.id, ...(toonPrullenmand ? { losFotodossier: true, verwijderdOp: { not: null } } : { verwijderdOp: null }) },
+      select: {
+        id: true, flow: true, onderneming: true, adres: true, afstappingsdatum: true, gewijzigdOp: true, losFotodossier: true, verwijderdOp: true,
+        _count: { select: { fotos: { where: { categorie: "DOSSIER" } } } },
+      },
     }) : [],
     toonOpenstaand ? lijstRokenConcepten(prisma, gebruiker.id).then((concepten) => ({ concepten, fout: false }))
       .catch(() => ({ concepten: [], fout: true })) : { concepten: [], fout: false },
@@ -59,7 +64,7 @@ export default async function InspectiesPagina({ searchParams }: Props) {
             <h1 className="mt-8 text-3xl font-extrabold tracking-tight text-slate-950">
               {toonPrullenmand ? "Prullenmand" : toonAfgerond ? "Afgeronde inspecties" : "Openstaande dossiers"}
             </h1>
-            {toonOpenstaand && <p className="mt-2 text-sm text-slate-600">Inspecties, afstappingen en 105-concepten samen, recent gewijzigd bovenaan.</p>}
+            {toonOpenstaand && <p className="mt-2 text-sm text-slate-600">Inspecties, afstappingen, fotodossiers en 105-concepten samen, recent gewijzigd bovenaan.</p>}
           </div>
           <div className="flex flex-wrap gap-2 sm:justify-end">
             <Link
@@ -94,8 +99,8 @@ export default async function InspectiesPagina({ searchParams }: Props) {
                 <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{dossier.flow}</p>
-                      {toonOpenstaand && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${typeKleur[dossier.type]}`}>{dossier.type}</span>}
+                      {dossier.flow && <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{dossier.flow}</p>}
+                      {(toonOpenstaand || dossier.type === "Fotodossier") && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${typeKleur[dossier.type]}`}>{dossier.type}</span>}
                     </div>
                     <h2 className="mt-1 break-words text-xl font-bold text-slate-900">{dossier.naam}</h2>
                     <p className="mt-2 text-sm text-slate-500">{dossier.details}</p>
@@ -103,10 +108,11 @@ export default async function InspectiesPagina({ searchParams }: Props) {
                   <div className="flex flex-wrap items-center gap-2">
                     {!toonPrullenmand && (
                       <Link href={dossier.href} prefetch={dossier.type === "105 - roken" ? false : undefined} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
-                        {dossier.type === "105 - roken" ? "Hervatten" : "Openen"}<span className="sr-only">: {dossier.flow}, {dossier.naam}</span>
+                        {dossier.type === "105 - roken" ? "Hervatten" : "Openen"}<span className="sr-only">: {[dossier.flow, dossier.naam].filter(Boolean).join(", ")}</span>
                       </Link>
                     )}
                     {dossier.type === "Inspectie" && <InspectieActies inspectieId={dossier.id} verwijderd={toonPrullenmand} />}
+                    {dossier.type === "Fotodossier" && <AfstappingPrullenmandActies afstappingId={dossier.id} flow={dossier.flow || dossier.naam} verwijderdOp={dossier.verwijderdOp ?? null} dossierType="Fotodossier" />}
                   </div>
                 </div>
               </article>

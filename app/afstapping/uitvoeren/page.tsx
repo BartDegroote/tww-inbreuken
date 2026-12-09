@@ -26,7 +26,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
 
   const [afstapping, auditoraatPersonen] = await Promise.all([
     prisma.afstapping.findFirst({
-      where: { id, gebruikerId: gebruiker.id, verwijderdOp: null },
+      where: { id, gebruikerId: gebruiker.id, verwijderdOp: null, losFotodossier: false },
       include: {
         fotos: {
           select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },
@@ -36,7 +36,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
     }),
     prisma.afstapping.groupBy({
       by: ["arbeidsauditoraatNaam"],
-      where: { gebruikerId: gebruiker.id, verwijderdOp: null, arbeidsauditoraatNaam: { not: null } },
+      where: { gebruikerId: gebruiker.id, verwijderdOp: null, losFotodossier: false, arbeidsauditoraatNaam: { not: null } },
       orderBy: [{ _max: { gewijzigdOp: "desc" } }, { arbeidsauditoraatNaam: "asc" }],
       take: 100,
     }),

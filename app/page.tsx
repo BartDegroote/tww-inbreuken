@@ -47,6 +47,13 @@ const keuzes = [
     kleur: "from-amber-500 to-orange-700",
     icoon: "roken",
   },
+  {
+    href: "/fotodossier",
+    nummer: "07",
+    titel: "Fotodossier",
+    kleur: "from-indigo-600 to-indigo-800",
+    icoon: "fotodossier",
+  },
 ];
 
 function DashboardIcoon({ type }: { type: string }) {
@@ -94,6 +101,12 @@ function DashboardIcoon({ type }: { type: string }) {
         <>
           <path d="M7 3h8l4 4v14H7z" opacity=".45" />
           <path d="M15 3v5h5M10 12h6M10 16h6" />
+        </>
+      )}
+      {type === "fotodossier" && (
+        <>
+          <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
+          <circle cx="12" cy="13" r="3" />
         </>
       )}
     </svg>

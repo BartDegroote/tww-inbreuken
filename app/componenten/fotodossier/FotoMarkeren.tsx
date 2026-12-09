@@ -54,7 +54,7 @@ function PijlBeeld({ pijl, afmeting }: { pijl: FotoPijl; afmeting: Afmeting }) {
   );
 }
 
-export function AfstappingFotoBeeld({ url, titel, markeringen, pijlen, editor }: Props & {
+export function FotoBeeld({ url, titel, markeringen, pijlen, editor }: Props & {
   editor?: { actief: boolean; geselecteerd: FotoLetter | null; voorlopigePijl: FotoPijl | null; interactie: SvgInteractie };
 }) {
   const [afmeting, setAfmeting] = useState<Afmeting | null>(null);
@@ -107,7 +107,7 @@ function afmetingen(svg: SVGSVGElement): Afmeting {
   return { breedte: width, hoogte: height };
 }
 
-export default function AfstappingFotoMarkeren({ url, titel, markeringen, pijlen, onToepassen, onSluiten }: Props & {
+export default function FotoMarkeren({ url, titel, markeringen, pijlen, onToepassen, onSluiten }: Props & {
   onToepassen: (markeringen: FotoMarkering[], pijlen: FotoPijl[]) => void;
   onSluiten: () => void;
 }) {
@@ -259,7 +259,7 @@ export default function AfstappingFotoMarkeren({ url, titel, markeringen, pijlen
         )}
       </div>
       <p className="sr-only">Met het toetsenbord: kies een gereedschap, ga met Tab naar de foto, plaats met Enter en verplaats met de pijltjestoetsen. Houd Alt ingedrukt om het beginpunt van een pijl te verplaatsen.</p>
-      <AfstappingFotoBeeld url={url} titel={titel} markeringen={concept} pijlen={conceptPijlen} editor={{ actief: true, geselecteerd, voorlopigePijl, interactie: {
+      <FotoBeeld url={url} titel={titel} markeringen={concept} pijlen={conceptPijlen} editor={{ actief: true, geselecteerd, voorlopigePijl, interactie: {
         onPointerDown: startSlepen,
         onPointerMove: verplaats,
         onPointerUp: voltooiSlepen,

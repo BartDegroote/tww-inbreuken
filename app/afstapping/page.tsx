@@ -19,7 +19,7 @@ export default async function AfstappingenPagina({ searchParams }: Props) {
   const gebruiker = await vereisGebruiker();
   const toonPrullenmand = (await searchParams).prullenmand === "1";
   const afstappingen = await prisma.afstapping.findMany({
-    where: { gebruikerId: gebruiker.id, verwijderdOp: toonPrullenmand ? { not: null } : null },
+    where: { gebruikerId: gebruiker.id, losFotodossier: false, verwijderdOp: toonPrullenmand ? { not: null } : null },
     select: { id: true, flow: true, onderneming: true, adres: true, afstappingsdatum: true, verwijderdOp: true },
     orderBy: toonPrullenmand ? { verwijderdOp: "desc" } : { gewijzigdOp: "desc" },
   });

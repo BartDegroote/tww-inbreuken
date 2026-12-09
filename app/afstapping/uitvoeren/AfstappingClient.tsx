@@ -1,34 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   bewaarAfstapping,
-  bewaarAfstappingFotovolgorde,
   type AfstappingAanvulling,
   type AfstappingOpmerking,
   type Slachtoffergegevens,
 } from "@/app/afstapping/actions";
 import { valideerAfstappingDocumenten } from "@/lib/afstapping-documenten";
 import {
-  afstappingFotoUrl,
-  ARBEIDSMIDDEL_FOTOS,
-  isAfstappingFotobestand,
-  MAX_DOSSIERFOTOS,
+  ontbrekendFotobijschrift,
   verplaatsDossierfoto,
   type AfstappingFoto,
   type AfstappingFotoCategorie,
-  type AfstappingFotoWijziging,
+  type FotoConcept,
 } from "@/lib/afstapping-fotos";
 import type { AfstappingPersoon } from "@/lib/afstapping-personen";
 import { formatteerKboNummer } from "@/lib/kbo-nummer";
 import { normaliseerRrn } from "@/lib/rijksregisternummer";
 
-import AfstappingDetails, { type FotoConcept } from "./AfstappingDetails";
+import { useFotoBestanden } from "@/app/componenten/fotodossier/useFotoBestanden";
+import { laadFotoConcepten, useFotoOpslag } from "@/app/componenten/fotodossier/useFotoOpslag";
+import AfstappingDetails from "./AfstappingDetails";
 import OndernemingenPaneel from "./OndernemingenPaneel";
 import OntvangenDocumentenPaneel from "./OntvangenDocumentenPaneel";
 import RrnVeld from "./RrnVeld";
-import { uploadAfstappingFoto } from "./upload-foto";
 
 type Props = {
   afstapping: { id: string; onderneming: string; adres: string; datum: string; flow: string };
@@ -44,10 +41,6 @@ type Props = {
 
 type Paneel = "personen" | "slachtoffer" | "opmerkingen" | "ondernemingen";
 const persoonVeld = "mt-2 min-h-11 w-full min-w-0 rounded-lg border border-blue-200 bg-white px-3 py-2 text-base font-normal outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100";
-
-function fotoMetaSleutel(foto: AfstappingFoto) {
-  return JSON.stringify([foto.omschrijving.trim(), foto.markeringen, foto.pijlen]);
-}
 
 function nieuwId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
@@ -100,26 +93,15 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
   const [rrnBewaard, setRrnBewaard] = useState(heeftSlachtofferRrn);
   const [opmerkingen, setOpmerkingen] = useState(initieleOpmerkingen);
   const [aanvulling, setAanvulling] = useState(initieleAanvulling);
-  const [fotos, setFotos] = useState<FotoConcept[]>(() => initieleFotos.map((foto) => ({
-    ...foto,
-    url: afstappingFotoUrl(afstapping.id, foto.id),
-  })));
+  const [fotos, setFotos] = useState<FotoConcept[]>(() => laadFotoConcepten(afstapping.id, initieleFotos));
   const [bezig, setBezig] = useState(false);
   const [exportBezig, setExportBezig] = useState(false);
   const [melding, setMelding] = useState("");
   const [fout, setFout] = useState("");
-  const lokaleUrls = useRef(new Set<string>());
-  const gestarteUploads = useRef(new Set<string>());
-  const verwijderdeFotoIds = useRef(new Set<string>());
-  const volgordeGewijzigd = useRef(false);
-  const bewaardeFotoMeta = useRef(new Map(initieleFotos.map((foto) => [foto.id, fotoMetaSleutel(foto)])));
+  const { maakFotoConcepten, geefFotoUrlVrij } = useFotoBestanden();
+  const { planMetadata, markeerVerwijderd, markeerVolgordeGewijzigd, bewaarFotoBestanden } = useFotoOpslag(initieleFotos, setFotos, geefFotoUrlVrij);
   const aanHetOpslaan = useRef(false);
   const aanHetExporteren = useRef(false);
-
-  useEffect(() => {
-    const urls = lokaleUrls.current;
-    return () => urls.forEach((url) => URL.revokeObjectURL(url));
-  }, []);
 
   const naamAantal = personen.filter((persoon) => persoon.naam.trim() || persoon.voornaam.trim() || persoon.achternaam.trim()).length;
   const ondernemingenMetNaam = aanvulling.ondernemingen.filter(({ naam }) => naam.trim());
@@ -137,36 +119,16 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
   function voegFotosToe(bestanden: File[], categorie: AfstappingFotoCategorie) {
     if (aanHetOpslaan.current || aanHetExporteren.current || bestanden.length === 0) return;
     setMelding("");
-    const fotobestanden = bestanden.filter(isAfstappingFotobestand);
-    const ruimte = categorie === "DOSSIER"
-      ? MAX_DOSSIERFOTOS - fotos.filter((foto) => foto.categorie === "DOSSIER").length
-      : fotos.some((foto) => foto.categorie === categorie) ? 0 : 1;
-    const meldingen: string[] = [];
-    if (fotobestanden.length < bestanden.length) meldingen.push("Niet-ondersteunde bestanden zijn overgeslagen. Kies een foto, bijvoorbeeld JPG, PNG of WebP.");
-    if (fotobestanden.length > ruimte) meldingen.push(`Er passen nog ${ruimte} extra foto’s.`);
-    setFout(meldingen.join(" "));
-
-    const toegevoegd = fotobestanden.slice(0, ruimte).map((bestand) => {
-      const url = URL.createObjectURL(bestand);
-      lokaleUrls.current.add(url);
-      return {
-        id: crypto.randomUUID(),
-        categorie,
-        omschrijving: categorie === "DOSSIER" ? "" : ARBEIDSMIDDEL_FOTOS[categorie],
-        markeringen: [],
-        pijlen: [],
-        url,
-        bestand,
-      };
-    });
-    setFotos((huidig) => [...huidig, ...toegevoegd]);
+    const { toegevoegd, fout } = maakFotoConcepten(bestanden, fotos, categorie);
+    setFout(fout);
+    if (toegevoegd.length) setFotos((huidig) => [...huidig, ...toegevoegd]);
   }
 
   function verwijderFoto(id: string) {
     const foto = fotos.find((item) => item.id === id);
     if (!foto) return;
-    if (!foto.bestand || gestarteUploads.current.has(id)) verwijderdeFotoIds.current.add(id);
-    if (lokaleUrls.current.delete(foto.url)) URL.revokeObjectURL(foto.url);
+    markeerVerwijderd(foto);
+    geefFotoUrlVrij(foto.url);
     setMelding("");
     setFout("");
     setFotos((huidig) => huidig.filter((item) => item.id !== id));
@@ -174,18 +136,18 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
 
   function verplaatsFoto(fotoId: string, doelId: string) {
     if (aanHetOpslaan.current || aanHetExporteren.current || fotoId === doelId) return;
-    volgordeGewijzigd.current = true;
+    markeerVolgordeGewijzigd();
     setFotos((huidig) => verplaatsDossierfoto(huidig, fotoId, doelId));
     setMelding("");
     setFout("");
   }
 
   function controleerFotobijschriften(dossierfotos: FotoConcept[]) {
-    const ontbrekend = dossierfotos.findIndex((foto) => !foto.omschrijving.trim());
-    if (ontbrekend === -1) return true;
+    const ontbrekend = ontbrekendFotobijschrift(dossierfotos);
+    if (!ontbrekend) return true;
     setMelding("");
-    setFout(`Vul de omschrijving bij foto ${ontbrekend + 1} in.`);
-    document.getElementById(`foto-bijschrift-${dossierfotos[ontbrekend].id}`)?.focus();
+    setFout(ontbrekend.melding);
+    document.getElementById(ontbrekend.veldId)?.focus();
     return false;
   }
 
@@ -203,7 +165,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
     setFout("");
     setMelding("PDF 516 voorbereiden…");
     try {
-      const { downloadAfstappingPdf } = await import("./download-pdf");
+      const { downloadAfstappingPdf } = await import("@/app/componenten/fotodossier/download-pdf");
       const { voornaam, naam, ongevalsdatum } = slachtoffer;
       await downloadAfstappingPdf(
         { basis: afstapping, slachtoffer: { voornaam, naam, ongevalsdatum },
@@ -238,14 +200,8 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
     setMelding("");
     setFout("");
     try {
-      const aangepasteFotos = fotos.filter((foto) => !foto.bestand && bewaardeFotoMeta.current.get(foto.id) !== fotoMetaSleutel(foto));
-      const fotoWijzigingen: AfstappingFotoWijziging[] = aangepasteFotos.map(({ id, omschrijving, categorie, markeringen, pijlen }) => ({
-        id,
-        ...(categorie === "DOSSIER" && { omschrijving: omschrijving.trim() }),
-        markeringen,
-        pijlen,
-      }));
-      const resultaat = await bewaarAfstapping(afstapping.id, slachtoffer, personen, opmerkingen, aanvulling, fotoWijzigingen, [...verwijderdeFotoIds.current]);
+      const fotoPlan = planMetadata(fotos);
+      const resultaat = await bewaarAfstapping(afstapping.id, slachtoffer, personen, opmerkingen, aanvulling, fotoPlan.wijzigingen, fotoPlan.teVerwijderen);
       if (resultaat?.fout) {
         setFout(resultaat.fout);
         if (resultaat.paneel === "documenten") setDocumentenOpen(true);
@@ -257,47 +213,12 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
         setRrnBewaard(Boolean(slachtoffer.rrn));
         setSlachtoffer((huidig) => ({ ...huidig, rrn: undefined }));
       }
-      verwijderdeFotoIds.current.clear();
-      for (const foto of aangepasteFotos) bewaardeFotoMeta.current.set(foto.id, fotoMetaSleutel(foto));
-
-      const uploads = fotos.filter((foto) => foto.bestand);
-      for (const [index, foto] of uploads.entries()) {
-        setMelding(`Foto’s opslaan: ${index + 1} / ${uploads.length}`);
-        gestarteUploads.current.add(foto.id);
-        try {
-          await uploadAfstappingFoto(afstapping.id, foto);
-        } catch (error) {
-          const titel = foto.categorie === "DOSSIER"
-            ? `Foto ${dossierfotos.indexOf(foto) + 1}`
-            : ARBEIDSMIDDEL_FOTOS[foto.categorie];
-          setMelding("");
-          setFout(`${titel}: ${error instanceof Error ? error.message : "Upload mislukt."} De eerdere wijzigingen zijn bewaard.`);
-          return;
-        }
-        gestarteUploads.current.delete(foto.id);
-        bewaardeFotoMeta.current.set(foto.id, fotoMetaSleutel(foto));
-        setFotos((huidig) => huidig.map((item) => item.id === foto.id ? {
-          ...item,
-          bestand: undefined,
-          url: afstappingFotoUrl(afstapping.id, foto.id),
-        } : item));
-        if (lokaleUrls.current.delete(foto.url)) URL.revokeObjectURL(foto.url);
-      }
-
-      if (volgordeGewijzigd.current) {
-        let volgordefout: string | undefined;
-        try {
-          const resultaat = await bewaarAfstappingFotovolgorde(afstapping.id, dossierfotos.map(({ id }) => id));
-          volgordefout = resultaat?.fout;
-        } catch {
-          volgordefout = "Probeer opnieuw op te slaan.";
-        }
-        if (volgordefout) {
-          setMelding("");
-          setFout(`De afstapping en foto’s zijn opgeslagen, maar de fotovolgorde niet. ${volgordefout}`);
-          return;
-        }
-        volgordeGewijzigd.current = false;
+      fotoPlan.bevestig();
+      const fotofout = await bewaarFotoBestanden(afstapping.id, fotos, setMelding);
+      if (fotofout) {
+        setMelding("");
+        setFout(fotofout);
+        return;
       }
 
       setMelding("Afstapping opgeslagen.");
@@ -449,7 +370,7 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
       />
       </fieldset>
 
-      <div data-afstapping-acties className="sticky bottom-0 z-30 mt-5 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur">
+      <div data-foto-actie-balk className="sticky bottom-0 z-30 mt-5 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-3">
           {fout && <p role="alert" className="mr-auto max-w-prose text-sm font-semibold text-red-700">{fout}</p>}
           {melding && !fout && <p role="status" className={`mr-auto text-sm font-semibold ${bezig || exportBezig ? "text-slate-700" : "text-emerald-700"}`}>{melding}</p>}

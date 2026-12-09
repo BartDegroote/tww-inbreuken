@@ -4,13 +4,9 @@ import { revalidatePath } from "next/cache";
 
 import { valideerArbeidsauditoraat, type AfstappingArbeidsauditoraat } from "@/lib/afstapping-arbeidsauditoraat";
 import { leesAfstappingDocumenten, valideerAfstappingDocumenten, type AfstappingDocument } from "@/lib/afstapping-documenten";
+import { normaliseerFotoOpslag, schrijfFotoOpslag } from "@/lib/afstapping-foto-opslag";
 import {
-  FOTO_ID_PATROON,
-  leesFotoMarkeringen,
-  leesFotoPijlen,
   MAX_ARBEIDSMIDDEL_VELD,
-  MAX_DOSSIERFOTOS,
-  MAX_FOTO_OMSCHRIJVING,
   MAX_ONGEVALSOMSCHRIJVING,
   type AfstappingFotoWijziging,
 } from "@/lib/afstapping-fotos";
@@ -116,6 +112,8 @@ export async function wijzigAfstappingPrullenmand(afstappingId: string, opdracht
   if (resultaat.gelukt) {
     revalidatePath("/afstapping");
     revalidatePath("/afstapping/uitvoeren");
+    revalidatePath("/inspecties");
+    revalidatePath("/fotodossier");
   }
   return resultaat;
 }
@@ -172,19 +170,8 @@ export async function bewaarAfstapping(
     serienummer.length > MAX_ARBEIDSMIDDEL_VELD
   ) throw new Error("Controleer de ongevalsomschrijving en de arbeidsmiddelgegevens.");
 
-  const fotogegevens = fotoWijzigingen.map(({ id, omschrijving, markeringen, pijlen }) => ({
-    id,
-    omschrijving: omschrijving?.trim(),
-    markeringen: leesFotoMarkeringen(markeringen),
-    pijlen: pijlen === undefined ? undefined : leesFotoPijlen(pijlen),
-  }));
-  if (
-    fotogegevens.length > MAX_DOSSIERFOTOS + 2 || verwijderdeFotoIds.length > MAX_DOSSIERFOTOS + 2 ||
-    verwijderdeFotoIds.some((id) => !FOTO_ID_PATROON.test(id)) ||
-    fotogegevens.some(({ id, omschrijving, markeringen, pijlen }) =>
-      !FOTO_ID_PATROON.test(id) || !markeringen || pijlen === null ||
-      (omschrijving !== undefined && (!omschrijving || omschrijving.length > MAX_FOTO_OMSCHRIJVING)))
-  ) throw new Error("Controleer de foto’s en hun bijschriften en markeringen.");
+  const fotoOpslag = normaliseerFotoOpslag(fotoWijzigingen, verwijderdeFotoIds);
+  if (!fotoOpslag) throw new Error("Controleer de foto’s en hun bijschriften en markeringen.");
 
   const validatieOndernemingen = valideerAfstappingOndernemingen(aanvulling.ondernemingen);
   if ("fout" in validatieOndernemingen) return { fout: validatieOndernemingen.fout, paneel: "ondernemingen" };
@@ -205,7 +192,7 @@ export async function bewaarAfstapping(
       // bewaarde lijst staan en voorkom dat haar afzenders worden verwijderd.
       const [bewaard] = await transactie.$queryRaw<{ ontvangenDocumenten: unknown }[]>`
         SELECT "ontvangenDocumenten" FROM "Afstapping"
-        WHERE id = ${afstappingId} AND "gebruikerId" = ${gebruiker.id} AND "verwijderdOp" IS NULL
+        WHERE id = ${afstappingId} AND "gebruikerId" = ${gebruiker.id} AND "verwijderdOp" IS NULL AND NOT "losFotodossier"
         FOR UPDATE
       `;
       if (!bewaard) throw new Error("Afstapping niet gevonden.");
@@ -218,7 +205,7 @@ export async function bewaarAfstapping(
     }
 
     const resultaat = await transactie.afstapping.updateMany({
-      where: { id: afstappingId, gebruikerId: gebruiker.id, verwijderdOp: null },
+      where: { id: afstappingId, gebruikerId: gebruiker.id, verwijderdOp: null, losFotodossier: false },
       data: {
         slachtofferVoornaam: slachtofferVoornaam || null,
         slachtofferNaam: slachtofferNaam || null,
@@ -240,19 +227,7 @@ export async function bewaarAfstapping(
       },
     });
     if (resultaat.count === 0) throw new Error("Afstapping niet gevonden.");
-    if (verwijderdeFotoIds.length > 0) {
-      await transactie.afstappingFoto.deleteMany({
-        where: { afstappingId, id: { in: verwijderdeFotoIds } },
-      });
-    }
-    if (fotogegevens.length > 0) {
-      await Promise.all(fotogegevens.map(({ id, omschrijving, markeringen, pijlen }) =>
-        transactie.afstappingFoto.updateMany({
-          where: { id, afstappingId, ...(omschrijving !== undefined && { categorie: "DOSSIER" }) },
-          data: { omschrijving, markeringen: markeringen ?? [], ...(pijlen != null && { pijlen }) },
-        }),
-      ));
-    }
+    await schrijfFotoOpslag(transactie, afstappingId, fotoOpslag);
   });
   if (opslagfout) return opslagfout;
 

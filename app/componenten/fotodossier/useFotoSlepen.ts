@@ -69,7 +69,7 @@ export function useFotoSlepen(rasterRef: RefObject<HTMLOListElement | null>, onV
     gesleept.current = false;
     gebaar.current = {
       id, pointerId, startX: x, startY: y, x, y, actief: false,
-      actieBalk: document.querySelector("[data-afstapping-acties]"),
+      actieBalk: document.querySelector("[data-foto-actie-balk]"),
     };
     event.currentTarget.setPointerCapture(pointerId);
   }

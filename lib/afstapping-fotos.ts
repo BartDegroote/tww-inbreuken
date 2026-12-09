@@ -1,6 +1,7 @@
 export const MAX_DOSSIERFOTOS = 50;
 export const MAX_FOTO_BYTES = 3_800_000;
 export const MAX_FOTO_OMSCHRIJVING = 1_000;
+export const FOTODOSSIER_FOTOGRAAF = "sociaal inspecteur Bart Degroote";
 export const MAX_ONGEVALSOMSCHRIJVING = 15_000;
 export const MAX_ARBEIDSMIDDEL_VELD = 250;
 
@@ -26,6 +27,16 @@ export type AfstappingFoto = {
 };
 
 export type AfstappingFotoWijziging = { id: string; omschrijving?: string; markeringen: FotoMarkering[]; pijlen?: FotoPijl[] };
+export type FotoConcept = AfstappingFoto & { url: string; bestand?: File };
+
+export function bijschriftVeldId(fotoId: string): string {
+  return `foto-bijschrift-${fotoId}`;
+}
+
+export function ontbrekendFotobijschrift(fotos: readonly Pick<AfstappingFoto, "id" | "omschrijving">[]) {
+  const index = fotos.findIndex(({ omschrijving }) => !omschrijving.trim());
+  return index < 0 ? null : { veldId: bijschriftVeldId(fotos[index].id), melding: `Vul de omschrijving bij foto ${index + 1} in.` };
+}
 
 export function verplaatsDossierfoto<T extends Pick<AfstappingFoto, "id" | "categorie">>(
   fotos: T[],

@@ -9,10 +9,11 @@ const knop = "inline-flex min-h-11 items-center justify-center rounded-xl border
 const neutraal = `${knop} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`;
 const definitief = `${knop} border-red-200 bg-white text-red-800 hover:bg-red-50`;
 
-export default function AfstappingPrullenmandActies({ afstappingId, flow, verwijderdOp }: {
+export default function AfstappingPrullenmandActies({ afstappingId, flow, verwijderdOp, dossierType = "Afstapping" }: {
   afstappingId: string;
   flow: string;
   verwijderdOp: string | null;
+  dossierType?: "Afstapping" | "Fotodossier";
 }) {
   const [bezig, start] = useTransition();
   const [bevestigen, setBevestigen] = useState(false);
@@ -26,7 +27,7 @@ export default function AfstappingPrullenmandActies({ afstappingId, flow, verwij
     start(async () => {
       try {
         const { gelukt } = await wijzigAfstappingPrullenmand(afstappingId, opdracht);
-        if (!gelukt) setFout("Deze afstapping is intussen gewijzigd of niet meer beschikbaar. Vernieuw de lijst.");
+        if (!gelukt) setFout("Dit dossier is intussen gewijzigd of niet meer beschikbaar. Vernieuw de lijst.");
       } catch {
         setFout("De wijziging is niet gelukt. Probeer opnieuw.");
       }
@@ -41,8 +42,8 @@ export default function AfstappingPrullenmandActies({ afstappingId, flow, verwij
         </button>
       ) : bevestigen ? (
         <div className="max-w-sm rounded-xl border border-red-200 bg-red-50 p-3" aria-labelledby={`wis-${afstappingId}`}>
-          <p id={`wis-${afstappingId}`} className="text-sm font-bold text-red-950">Afstapping {flow} definitief verwijderen?</p>
-          <p className="mt-1 text-sm text-red-900">Je kunt dit dossier, de foto’s en de documentregistraties daarna niet terugzetten via de app.</p>
+          <p id={`wis-${afstappingId}`} className="text-sm font-bold text-red-950">{dossierType} {flow} definitief verwijderen?</p>
+          <p className="mt-1 text-sm text-red-900">Je kunt dit dossier en de foto’s{dossierType === "Afstapping" ? " en documentregistraties" : ""} daarna niet terugzetten via de app.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" ref={annuleerKnop} className={neutraal} disabled={bezig} onClick={() => {
               setBevestigen(false);

@@ -47,18 +47,24 @@ test("Flownummer staat vooraan in het onderwerp en de nummerplaat staat alleen i
   assert.doesNotMatch(mail.tekst, /\[nummerplaat\]/);
 });
 
-test("Het overzicht mengt de drie dossiertypes en linkt naar het bijbehorende formulier", () => {
+test("Het overzicht mengt de vier dossiertypes en linkt naar het bijbehorende formulier", () => {
   const flow = "02/2026/0042";
   const dossiers = maakDossierOverzicht(
     [{ id: "controle-1", flow, onderneming: "Voorbeeld", inspectiedatum: "2026-12-01", gewijzigdOp: new Date("2026-12-01"), _count: { inbreuken: 1 } }],
-    [{ id: "afstap-1", flow, onderneming: "Voorbeeld", afstappingsdatum: "2026-12-02", gewijzigdOp: new Date("2026-12-02") }],
+    [
+      { id: "afstap-1", flow, onderneming: "Voorbeeld", adres: "Straat 1", afstappingsdatum: "2026-12-02", gewijzigdOp: new Date("2026-12-02"), losFotodossier: false, verwijderdOp: null, _count: { fotos: 3 } },
+      { id: "foto-1", flow: "", onderneming: "", adres: "Straat 2", afstappingsdatum: "2026-12-03", gewijzigdOp: new Date("2026-12-03"), losFotodossier: true, verwijderdOp: null, _count: { fotos: 2 } },
+    ],
     [{ id: "roken-1", flow, nummerplaat: "1-ABC-123", gewijzigdOp: new Date("2026-12-04") }],
   );
   assert.deepEqual(dossiers.map(({ type, href }) => [type, href]), [
     ["105 - roken", "/105-roken?concept=roken-1"],
+    ["Fotodossier", "/fotodossier?id=foto-1"],
     ["Afstapping", "/afstapping/uitvoeren?id=afstap-1"],
     ["Inspectie", "/inspecties/uitvoeren?id=controle-1"],
   ]);
   assert.equal(dossiers[0].naam, "1-ABC-123");
-  assert.equal(dossiers[2].details, "01/12/2026 · 1 inbreuk");
+  assert.equal(dossiers[1].naam, "Straat 2");
+  assert.equal(dossiers[1].details, "03/12/2026 · 2 foto’s");
+  assert.equal(dossiers[3].details, "01/12/2026 · 1 inbreuk");
 });

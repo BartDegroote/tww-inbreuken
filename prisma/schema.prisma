@@ -45,6 +45,7 @@ model RokenConcept {
 
 model Afstapping {
   id                   String     @id @default(cuid())
+  losFotodossier       Boolean    @default(false)
   onderneming          String
   adres                String
   afstappingsdatum     String

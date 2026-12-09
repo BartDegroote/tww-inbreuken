@@ -98,7 +98,7 @@ export async function POST(request: Request, { params }: Props) {
     const resultaat = await prisma.$transaction(async (transactie) => {
       // Serialiseer uploads per dossier, ook als het dossier in twee tabbladen openstaat.
       const eigenaar = await transactie.afstapping.updateMany({
-        where: { id: afstappingId, gebruikerId: gebruiker.id, verwijderdOp: null },
+        where: { id: afstappingId, gebruikerId: gebruiker.id, verwijderdOp: null, ...(categorie !== "DOSSIER" && { losFotodossier: false }) },
         data: { gewijzigdOp: new Date() },
       });
       if (eigenaar.count === 0) return "niet-gevonden";

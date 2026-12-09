@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export default function AppBalk() {
+export default function AppBalk({ bevestigVerlaten }: { bevestigVerlaten?: () => boolean }) {
   const pathname = usePathname();
   const tabbladen = [
     {
@@ -49,6 +49,12 @@ export default function AppBalk() {
       ),
     },
     {
+      href: "/fotodossier",
+      label: "Fotodossier",
+      kortLabel: "Foto’s",
+      actief: pathname === "/fotodossier",
+    },
+    {
       href: "/instellingen",
       label: "Instellingen",
       kortLabel: "Inst.",
@@ -62,12 +68,15 @@ export default function AppBalk() {
     <header className="relative left-1/2 w-[calc(100vw-2rem)] max-w-screen-2xl -translate-x-1/2 rounded-xl border border-white/80 bg-white/85 p-1 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur sm:w-[calc(100vw-3rem)] lg:w-[calc(100vw-4rem)]">
       <nav
         aria-label="Hoofdnavigatie"
-        className="grid grid-cols-6 gap-1 rounded-lg bg-slate-100 p-1"
+        className="grid grid-cols-7 gap-1 rounded-lg bg-slate-100 p-1"
       >
         {tabbladen.map((tabblad) => (
           <Link
             key={tabblad.href}
             href={tabblad.href}
+            onNavigate={bevestigVerlaten ? (event) => {
+              if (`${window.location.pathname}${window.location.search}` === tabblad.href || !bevestigVerlaten()) event.preventDefault();
+            } : undefined}
             aria-label={tabblad.label}
             aria-current={
               tabblad.actief ? "page" : undefined

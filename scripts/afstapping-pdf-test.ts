@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 
 import { PDFDict, PDFDocument, PDFName, PDFPage } from "pdf-lib";
 
-import { maakAfstappingPdfBestandsnaam, maakAfstappingPdfBuffer, type AfstappingPdfGegevens } from "../lib/afstapping-pdf-export";
-import { verplaatsDossierfoto } from "../lib/afstapping-fotos";
+import { maakAfstappingPdfBestandsnaam, maakAfstappingPdfBuffer, maakFotodossierPdfBestandsnaam, maakFotodossierPdfBuffer, type AfstappingPdfGegevens } from "../lib/afstapping-pdf-export";
+import { ontbrekendFotobijschrift, verplaatsDossierfoto } from "../lib/afstapping-fotos";
 
 function testbeeld(breedte: number, hoogte: number) {
   const chunk = (id: string, data = Buffer.alloc(0)) => {
@@ -179,8 +179,42 @@ test("Na verslepen volgen de fotobijlagen de gekozen volgorde", async () => {
   assert.ok(liggend.getWidth() > liggend.getHeight());
 });
 
+test("Een los fotodossier bevat alleen de fotopagina’s en gebruikt dezelfde beeldposities als Afstapping", async (t) => {
+  const origineel = PDFPage.prototype.drawImage;
+  const tekenBeeld = t.mock.method(PDFPage.prototype, "drawImage", function (this: PDFPage, ...args: Parameters<typeof origineel>) {
+    return origineel.apply(this, args);
+  });
+  const fotos = [foto(1), foto(2), foto(3), foto(4)];
+  await maakAfstappingPdfBuffer(hoofding, bron, { ...start, fotos });
+  const beeldposities = () => tekenBeeld.mock.calls.map(({ arguments: [, positie] }) => positie);
+  const afstapping = beeldposities().slice(1); // Briefhoofd niet meetellen.
+  tekenBeeld.mock.resetCalls();
+  const voortgang: number[] = [];
+  const bytes = await maakFotodossierPdfBuffer(bron, start.basis, fotos, (index, totaal) => {
+    assert.equal(totaal, fotos.length);
+    voortgang.push(index);
+  });
+  assert.deepEqual(beeldposities(), afstapping);
+  assert.deepEqual(voortgang, [1, 2, 3, 4]);
+  const pdf = await PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(), 4);
+  assert.equal(pdf.getTitle(), "Fotodossier - 02/2026/412");
+  assert.deepEqual(pdf.getPages().map((blad) => blad.getWidth() > blad.getHeight()), [true, false, true, false]);
+  assert.equal(maakFotodossierPdfBestandsnaam("", "Gent"), "Fotodossier Gent.pdf");
+  assert.equal(maakFotodossierPdfBestandsnaam(start.basis.flow, "Gent"), "02 2026 412 Fotodossier Gent.pdf");
+  await assert.rejects(maakFotodossierPdfBuffer(bron, start.basis, []), /minstens één foto/);
+});
+
+test("De bijschriftcontrole verwijst naar de eerstvolgende foto zonder omschrijving", () => {
+  const fotos = [{ id: "een", omschrijving: "Keuringsplaatje" }, { id: "twee", omschrijving: " " }];
+  assert.equal(ontbrekendFotobijschrift(fotos.slice(0, 1)), null);
+  assert.deepEqual(ontbrekendFotobijschrift(fotos), { veldId: "foto-bijschrift-twee", melding: "Vul de omschrijving bij foto 2 in." });
+});
+
 const voorbeeldPad = process.env.TWW_AFSTAPPING_PDF_TESTUITVOER;
-if (voorbeeldPad) {
+const fotodossierPad = process.env.TWW_FOTODOSSIER_PDF_TESTUITVOER;
+if (voorbeeldPad || fotodossierPad) {
+  after(async () => {
   const langeFoto = {
     ...foto(3),
     omschrijving: [
@@ -189,6 +223,9 @@ if (voorbeeldPad) {
       "De tekst hieronder blijft volledig leesbaar, ook met meerdere zinnen onder de foto.",
     ].join("\n"),
   };
+  const fotos = [foto(1), foto(2), langeFoto, foto(4)];
+  if (fotodossierPad) await writeFile(fotodossierPad, await maakFotodossierPdfBuffer(bron, start.basis, fotos));
+  if (!voorbeeldPad) return;
   const bytes = await maakAfstappingPdfBuffer(hoofding, bron, {
     ...start,
     aanvulling: {
@@ -208,7 +245,8 @@ if (voorbeeldPad) {
       ...start.personen,
       { id: "persoon-2", aanspreking: "MEVROUW", naam: "", voornaam: "Voornaam", achternaam: "Voorbeeld", functie: "aanspreekpunt voor veiligheid en preventie tijdens onderhoudswerken en technische controles", ondernemingId: "org-1" },
     ],
-    fotos: [foto(1), foto(2), langeFoto, foto(4)],
+    fotos,
   });
   await writeFile(voorbeeldPad, bytes);
+  });
 }

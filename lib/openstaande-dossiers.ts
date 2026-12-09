@@ -1,15 +1,17 @@
+import { fotodossierHref } from "./fotodossier";
 import { rokenConceptHref, type RokenConceptSamenvatting } from "./roken-concept";
 
 type Basis = { id: string; flow: string; gewijzigdOp: Date };
 type Inspectie = Basis & { onderneming: string; inspectiedatum: string; _count: { inbreuken: number } };
-type Afstapping = Basis & { onderneming: string; afstappingsdatum: string };
+type Afstapping = Basis & { onderneming: string; adres: string; afstappingsdatum: string; losFotodossier: boolean; verwijderdOp: Date | null; _count: { fotos: number } };
 type RokenConcept = RokenConceptSamenvatting & Pick<Basis, "gewijzigdOp">;
 
 type Dossier = Basis & {
-  type: "Inspectie" | "Afstapping" | "105 - roken";
+  type: "Inspectie" | "Afstapping" | "105 - roken" | "Fotodossier";
   naam: string;
   details: string;
   href: string;
+  verwijderdOp?: string;
 };
 
 function formatteerDatum(datum: string): string {
@@ -24,7 +26,11 @@ export function maakDossierOverzicht(inspecties: Inspectie[], afstappingen: Afst
       details: `${formatteerDatum(inspectiedatum)} · ${_count.inbreuken} inbreuk${_count.inbreuken === 1 ? "" : "en"}`,
       href: `/inspecties/uitvoeren?id=${encodeURIComponent(id)}`,
     })),
-    ...afstappingen.map(({ id, flow, onderneming, afstappingsdatum, gewijzigdOp }): Dossier => ({
+    ...afstappingen.map(({ id, flow, onderneming, adres, afstappingsdatum, gewijzigdOp, losFotodossier, verwijderdOp, _count }): Dossier => losFotodossier ? ({
+      id, flow, gewijzigdOp, type: "Fotodossier", naam: adres,
+      details: `${formatteerDatum(afstappingsdatum)} · ${_count.fotos} foto${_count.fotos === 1 ? "" : "’s"}`,
+      href: fotodossierHref(id), verwijderdOp: verwijderdOp?.toISOString(),
+    }) : ({
       id, flow, gewijzigdOp, type: "Afstapping", naam: onderneming, details: formatteerDatum(afstappingsdatum),
       href: `/afstapping/uitvoeren?id=${encodeURIComponent(id)}`,
     })),
