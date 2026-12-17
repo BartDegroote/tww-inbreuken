@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { maakDossierOverzicht } from "../lib/openstaande-dossiers";
-import { leesRokenConceptFormulier, maakRokenLeasingmail, rokenConceptKenmerken, type RokenConceptFormulier } from "../lib/roken-concept";
+import { leesRokenConceptFormulier, leesRokenNummerplaat, maakRokenLeasingmail, rokenConceptKenmerken, type RokenConceptFormulier } from "../lib/roken-concept";
 
 const basis: RokenConceptFormulier = {
   onderneming: "", straatEnNummer: "", postcode: "", plaats: "", kboNummer: "",
@@ -33,6 +33,33 @@ test("Onbekende keuzes, onmogelijke datums en te lange invoer worden geweigerd",
   assert.equal(leesRokenConceptFormulier({ ...basis, vaststellingsDatum: "2026-02-31" }), null);
   assert.equal(leesRokenConceptFormulier({ ...basis, onderneming: "x".repeat(101) }), null);
   assert.equal(leesRokenConceptFormulier({ ...basis, straatEnNummer: "A\nB" }), null);
+});
+
+test("Een oudere nummerplaat blijft beschikbaar na opslaan en openen van een 105-concept", () => {
+  for (const [invoer, verwacht] of [
+    ["abc123", "ABC-123"],
+    ["123 abc", "123-ABC"],
+    ["ab\u00a0–\u00a00123", "AB-0123"],
+    ["00123", "00123"],
+    ["B-1234", "B-1234"],
+    ["t-xav-284", "T-XAV-284"],
+  ]) {
+    const formulier = leesRokenConceptFormulier(JSON.parse(JSON.stringify({ ...basis, plaatVrij: invoer })));
+    assert.ok(formulier);
+    const kenmerken = rokenConceptKenmerken(formulier);
+    assert.deepEqual(kenmerken, { flow: "02/2026/0042", nummerplaat: verwacht });
+    assert.ok(maakRokenLeasingmail("02/2026/0042", verwacht, "Alex Voorbeeld").tekst.includes(`nummerplaat ${verwacht} op naam`));
+  }
+});
+
+test("Vrije plaatinvoer vervangt de gesplitste velden alleen als die invoer geldig is", () => {
+  for (const plaatVrij of ["", "A", "A-12345678", "A--123", "AB/123", "AB\n123"]) {
+    assert.equal(leesRokenNummerplaat({ ...basis, plaatVrij }), null);
+    assert.ok("fout" in rokenConceptKenmerken({ ...basis, plaatVrij }));
+  }
+  assert.equal(leesRokenConceptFormulier({ ...basis, plaatVrij: 123 }), null);
+  assert.equal(leesRokenConceptFormulier({ ...basis, plaatVrij: "A".repeat(25) }), null);
+  assert.equal(leesRokenNummerplaat(basis), "1-ABC-123");
 });
 
 test("Flownummer staat vooraan in het onderwerp en de nummerplaat staat alleen in de mailtekst", () => {

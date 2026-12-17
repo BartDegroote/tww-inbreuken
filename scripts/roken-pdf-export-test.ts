@@ -6,6 +6,7 @@ import {
   PDFDocument,
   PDFName,
 } from "pdf-lib";
+import { leesRokenNummerplaat } from "../lib/roken-concept";
 
 const SJABLOON_PAD = "public/sjablonen/105-roken-sjabloon.pdf";
 const EXPORT_MODULE_PAD = "../lib/roken-pdf-export.ts";
@@ -30,7 +31,7 @@ async function voerTestUit() {
 
   await controleerRokenPdfSjabloonIntegriteit(sjabloon);
 
-  const resultaat = await maakRokenPdfBuffer(sjabloon, {
+  const gegevens = {
     onderneming: langeOndernemingsnaam,
     straatEnNummer: "Bekaertstraat 8/1",
     postcode: "8550",
@@ -44,7 +45,8 @@ async function voerTestUit() {
     locatie: "E17 ter hoogte van Kruisem",
     tijdstip: "07u34",
     nummerplaat: "2-EDF-682",
-  });
+  };
+  const resultaat = await maakRokenPdfBuffer(sjabloon, gegevens);
 
   assert.equal(
     new TextDecoder("ascii").decode(resultaat.slice(0, 5)),
@@ -72,6 +74,18 @@ async function voerTestUit() {
   );
   const voorbeeldPad = process.env.TWW_ROKEN_PDF_TESTUITVOER;
   if (voorbeeldPad) await writeFile(voorbeeldPad, resultaat);
+
+  for (const plaatVrij of ["ABC-123", "123-ABC", "W-W-W-W-W-W-W-W"]) {
+    const nummerplaat = leesRokenNummerplaat({
+      voertuigType: "bestelwagen", plaatEerste: "", plaatLetters: "", plaatCijfers: "", plaatVrij,
+    });
+    assert.equal(nummerplaat, plaatVrij);
+    const brief = await maakRokenPdfBuffer(sjabloon, { ...gegevens, nummerplaat });
+    assert.equal((await PDFDocument.load(brief)).getPageCount(), 1);
+    if (plaatVrij === "ABC-123" && process.env.TWW_ROKEN_OUDE_PLAAT_TESTUITVOER) {
+      await writeFile(process.env.TWW_ROKEN_OUDE_PLAAT_TESTUITVOER, brief);
+    }
+  }
 }
 
 await voerTestUit();

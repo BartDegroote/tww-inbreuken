@@ -10,7 +10,9 @@ import {
 } from "@/lib/belgische-postplaatsen";
 import { formatteerKboNummer } from "@/lib/kbo-nummer";
 import {
+  leesRokenNummerplaat,
   maakRokenLeasingmail,
+  MAX_VRIJE_NUMMERPLAAT_INVOER,
   rokenConceptHref,
   rokenConceptKenmerken,
   type RokenConceptFormulier,
@@ -265,6 +267,8 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
   const [plaatEerste, setPlaatEerste] = useState(aanvang?.plaatEerste ?? "");
   const [plaatLetters, setPlaatLetters] = useState(aanvang?.plaatLetters ?? "");
   const [plaatCijfers, setPlaatCijfers] = useState(aanvang?.plaatCijfers ?? "");
+  const [vrijePlaatActief, setVrijePlaatActief] = useState(aanvang?.plaatVrij !== undefined);
+  const [plaatVrij, setPlaatVrij] = useState(aanvang?.plaatVrij ?? "");
   const [conceptId, setConceptId] = useState<string | null>(initieelConcept?.id ?? null);
   const [laatstBewaard, setLaatstBewaard] = useState<RokenConceptFormulier | null>(aanvang ?? null);
   const [conceptActie, setConceptActie] = useState<"mail" | "bewaar" | "wis" | null>(null);
@@ -286,6 +290,7 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
     onderneming, straatEnNummer, postcode, plaats, kboNummer, flowJaar, flowNummer, locatieType, locatieStraat,
     locatiePostcode, locatiePlaats, autosnelweg, autosnelwegPlaats, autosnelwegPostcode, vaststellingsDatum,
     voertuigType, tijdstip, plaatEerste, plaatLetters, plaatCijfers,
+    ...(vrijePlaatActief && { plaatVrij }),
   };
 
   const isTaxi = voertuigType === "taxi";
@@ -301,7 +306,6 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
       : autosnelweg || autosnelwegPlaats
         ? `${autosnelweg.toUpperCase()}${autosnelwegPlaats ? ` ter hoogte van ${autosnelwegPlaats.trim()}` : ""}`
         : "";
-  const nummerplaat = `${plaatEerste}-${plaatLetters.toUpperCase()}-${plaatCijfers}`;
   const qStraatEnNummer =
     locatieType === "adres" ? locatieStraat.trim() : autosnelweg.trim().toUpperCase();
   const qPostcode = locatieType === "adres" ? locatiePostcode : autosnelwegPostcode;
@@ -345,10 +349,12 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
       tijdstip ||
       plaatEerste ||
       plaatLetters ||
-      plaatCijfers,
+      plaatCijfers ||
+      (vrijePlaatActief && plaatVrij),
   );
   const onbewaardeInvoer = laatstBewaard
-    ? (Object.keys(conceptFormulier) as (keyof RokenConceptFormulier)[]).some((sleutel) => conceptFormulier[sleutel] !== laatstBewaard[sleutel])
+    ? conceptFormulier.plaatVrij !== laatstBewaard.plaatVrij ||
+      (Object.keys(conceptFormulier) as (keyof RokenConceptFormulier)[]).some((sleutel) => conceptFormulier[sleutel] !== laatstBewaard[sleutel])
     : heeftInvoer;
 
   function vraagVerlatenBijWijzigingen(event: { preventDefault(): void }) {
@@ -468,6 +474,8 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
     setPlaatEerste("");
     setPlaatLetters("");
     setPlaatCijfers("");
+    setVrijePlaatActief(false);
+    setPlaatVrij("");
     setFout("");
     setToonQActiviteit(false);
     setGekopieerdeQVelden(new Set());
@@ -515,6 +523,10 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
     setFout("");
 
     try {
+      const nummerplaat = leesRokenNummerplaat(conceptFormulier);
+      if (!nummerplaat) throw new Error(vrijePlaatActief
+        ? "Vul een nummerplaat in met 2 tot 8 letters of cijfers. Spaties en streepjes mogen tussen de delen."
+        : "Vul eerst de volledige nummerplaat in.");
       if (locatieTeLang) {
         throw new Error(
           "Verkort de locatie. De huidige tekst is te lang om netjes op één regel in de PDF-brief te plaatsen.",
@@ -754,7 +766,7 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
                     onChange={(event) => {
                       const volgendType = event.target.value as RokenVoertuigType;
 
-                      if (volgendType !== voertuigType) {
+                      if ((volgendType === "taxi") !== isTaxi) {
                         setPlaatEerste(volgendType === "taxi" ? "T" : "");
                         setPlaatLetters("");
                         setPlaatCijfers("");
@@ -924,9 +936,43 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
                 </label>
 
                 <div>
-                  <span className="block text-sm font-semibold text-slate-700">
-                    Nummerplaat
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3">
+                    <span className="text-sm font-semibold text-slate-700" id="nummerplaat-label">Nummerplaat</span>
+                    <button
+                      type="button"
+                      aria-pressed={vrijePlaatActief}
+                      onClick={() => {
+                        setVrijePlaatActief((actief) => !actief);
+                        setConceptFout("");
+                        setFout("");
+                      }}
+                      className={`min-h-8 rounded px-1 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-blue-600 ${vrijePlaatActief ? "bg-blue-50 text-blue-800" : "text-blue-700 hover:underline"}`}
+                    >
+                      Andere plaatindeling
+                    </button>
+                  </div>
+                  {vrijePlaatActief ? (
+                    <>
+                      <input
+                        type="text"
+                        required
+                        maxLength={MAX_VRIJE_NUMMERPLAAT_INVOER}
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        autoComplete="off"
+                        aria-labelledby="nummerplaat-label"
+                        aria-describedby="nummerplaat-vrij-hulp"
+                        value={plaatVrij}
+                        placeholder="Bijv. ABC-123"
+                        onChange={(event) => setPlaatVrij(event.currentTarget.value)}
+                        className={`${INVOERKLASSE} font-bold uppercase tracking-wider`}
+                      />
+                      <p className="mt-2 text-xs text-slate-500" id="nummerplaat-vrij-hulp">
+                        Typ of plak de volledige plaat, bijvoorbeeld ABC-123 of 123-ABC.
+                      </p>
+                    </>
+                  ) : (
+                    <>
                   <div className="mt-2 flex min-h-12 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-100">
                     <span className="sr-only" id="nummerplaat-hulp">
                       {isTaxi
@@ -1036,6 +1082,8 @@ export default function Roken105Formulier({ jaar, naamInspecteur, initieelConcep
                       ? "Vorm: T-XAV-284 · een volledige taxinummerplaat plakken kan ook."
                       : "Vorm: 1-ABC-123 · een volledige nummerplaat plakken kan ook."}
                   </p>
+                    </>
+                  )}
                 </div>
               </div>
 

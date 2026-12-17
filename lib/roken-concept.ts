@@ -1,5 +1,6 @@
 export const MAX_FLOW_VOLGNUMMER_TEKENS = 8;
 export const MAX_ONDERNEMINGSNAAM_TEKENS = 100;
+export const MAX_VRIJE_NUMMERPLAAT_INVOER = 24;
 
 export type RokenLocatieType = "adres" | "autosnelweg";
 export type RokenVoertuigType = "bestelwagen" | "dienstwagen" | "vrachtwagen" | "taxi";
@@ -30,6 +31,7 @@ type TekstVeld = keyof typeof veldlimieten;
 export type RokenConceptFormulier = Record<TekstVeld, string> & {
   locatieType: RokenLocatieType;
   voertuigType: RokenVoertuigType;
+  plaatVrij?: string;
 };
 
 export type RokenConceptSamenvatting = { id: string; flow: string; nummerplaat: string };
@@ -48,7 +50,7 @@ export function rokenConceptHref(id: string) {
 export function leesRokenConceptFormulier(invoer: unknown): RokenConceptFormulier | null {
   if (!invoer || typeof invoer !== "object" || Array.isArray(invoer)) return null;
   const waarden = invoer as Record<string, unknown>;
-  const { locatieType, voertuigType } = waarden;
+  const { locatieType, voertuigType, plaatVrij } = waarden;
   if (locatieType !== "adres" && locatieType !== "autosnelweg") return null;
   if (voertuigType !== "bestelwagen" && voertuigType !== "dienstwagen" && voertuigType !== "vrachtwagen" && voertuigType !== "taxi") return null;
 
@@ -68,18 +70,43 @@ export function leesRokenConceptFormulier(invoer: unknown): RokenConceptFormulie
     if (!/^\d{4}-\d{2}-\d{2}$/.test(tekst) || !Number.isFinite(datum.valueOf()) || datum.toISOString().slice(0, 10) !== tekst) return null;
   }
 
-  return { ...tekstvelden, locatieType, voertuigType };
+  if (plaatVrij !== undefined && (typeof plaatVrij !== "string" ||
+    plaatVrij.length > MAX_VRIJE_NUMMERPLAAT_INVOER || /\p{Cc}/u.test(plaatVrij))) return null;
+
+  return { ...tekstvelden, locatieType, voertuigType, ...(plaatVrij !== undefined && { plaatVrij }) };
+}
+
+export function leesRokenNummerplaat(formulier: Pick<RokenConceptFormulier, "voertuigType" | "plaatEerste" | "plaatLetters" | "plaatCijfers" | "plaatVrij">): string | null {
+  if (formulier.plaatVrij !== undefined) {
+    const invoer = formulier.plaatVrij;
+    if (invoer.length > MAX_VRIJE_NUMMERPLAAT_INVOER || !/^[a-zA-Z0-9 \u00a0\u202f\u2010-\u2013-]+$/.test(invoer)) return null;
+    const plaat = invoer.trim().toUpperCase().replace(/[\u2010-\u2013]/g, "-")
+      .replace(/[ \u00a0\u202f]+/g, " ").replace(/ *- */g, "-");
+    if (!/^[A-Z\d]+(?:[ -][A-Z\d]+)*$/.test(plaat)) return null;
+    const compact = plaat.replace(/[ -]/g, "");
+    if (compact.length < 2 || compact.length > 8) return null;
+    // Houd bekende indelingen gelijk bij typen en plakken, ook voor bestaande concepten.
+    const groepen = compact.match(/^([\dT])([A-Z]{3})(\d{3})$/) ??
+      compact.match(/^([A-Z]{3})(\d{3})$/) ?? compact.match(/^(\d{3})([A-Z]{3})$/) ??
+      compact.match(/^([A-Z]{2})(\d{4})$/) ?? compact.match(/^(\d{4})([A-Z]{2})$/);
+    return groepen ? groepen.slice(1).join("-") : plaat;
+  }
+
+  const eersteGeldig = formulier.voertuigType === "taxi" ? formulier.plaatEerste === "T" : /^\d$/.test(formulier.plaatEerste);
+  return eersteGeldig && /^[A-Z]{3}$/.test(formulier.plaatLetters) && /^\d{3}$/.test(formulier.plaatCijfers)
+    ? `${formulier.plaatEerste}-${formulier.plaatLetters}-${formulier.plaatCijfers}`
+    : null;
 }
 
 export function rokenConceptKenmerken(formulier: RokenConceptFormulier): { flow: string; nummerplaat: string } | { fout: string } {
   if (!/^\d{4}$/.test(formulier.flowJaar) || !/^\d{1,8}$/.test(formulier.flowNummer)) {
     return { fout: "Vul eerst het volledige flownummer in." } as const;
   }
-  const eersteGeldig = formulier.voertuigType === "taxi" ? formulier.plaatEerste === "T" : /^\d$/.test(formulier.plaatEerste);
-  if (!eersteGeldig || !/^[A-Z]{3}$/.test(formulier.plaatLetters) || !/^\d{3}$/.test(formulier.plaatCijfers)) {
-    return { fout: "Vul eerst de volledige nummerplaat in." } as const;
-  }
-  return { flow: `02/${formulier.flowJaar}/${formulier.flowNummer}`, nummerplaat: `${formulier.plaatEerste}-${formulier.plaatLetters}-${formulier.plaatCijfers}` };
+  const nummerplaat = leesRokenNummerplaat(formulier);
+  if (!nummerplaat) return { fout: formulier.plaatVrij === undefined
+    ? "Vul eerst de volledige nummerplaat in."
+    : "Vul een nummerplaat in met 2 tot 8 letters of cijfers. Spaties en streepjes mogen tussen de delen." };
+  return { flow: `02/${formulier.flowJaar}/${formulier.flowNummer}`, nummerplaat };
 }
 
 export function maakRokenLeasingmail(flow: string, nummerplaat: string, naam: string) {

@@ -321,7 +321,7 @@ export async function maakRokenPdfBuffer(
       x: 219.65,
       onderkantVanafBoven: 567.6,
       wisBreedte: 65,
-      maximaleTekstbreedte: 65,
+      maximaleTekstbreedte: 126,
       lettergrootte: 10,
       tekst: gegevens.nummerplaat,
       lettertype: normaal,
