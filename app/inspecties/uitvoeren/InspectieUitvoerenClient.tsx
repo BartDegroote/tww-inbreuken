@@ -50,6 +50,7 @@ import {
 import {
   MAX_FOTOS_PER_INBREUK,
   MAX_FOTOS_PER_OPMERKING,
+  selecteerInbreukFotos,
 } from "@/lib/inspectie-limieten";
 import { sorteerInbreukenJuridisch } from "@/lib/juridische-sortering";
 
@@ -1876,28 +1877,22 @@ export default function InspectieUitvoerenClient({
   function behandelFotos(
     bestanden: FileList | null,
   ) {
-    if (!bestanden) {
+    if (!bestanden?.length) {
       return;
     }
 
-    const nieuweFotos = Array.from(bestanden).map((bestand) => ({
-        id: maakTijdelijkId(),
-        naam: bestand.name,
-        bestand,
-      }));
-    const beschikbarePlaatsen =
-      MAX_FOTOS_PER_INBREUK - fotos.length;
+    const { toegevoegd, overgeslagen } = selecteerInbreukFotos(fotos.length, bestanden);
 
-    if (beschikbarePlaatsen <= 0) {
+    if (!toegevoegd.length) {
       setExportFout(
         `Je kunt maximaal ${MAX_FOTOS_PER_INBREUK} foto’s aan één inbreuk koppelen.`,
       );
       return;
     }
 
-    if (nieuweFotos.length > beschikbarePlaatsen) {
+    if (overgeslagen) {
       setExportFout(
-        `Er werden alleen ${beschikbarePlaatsen} foto${beschikbarePlaatsen === 1 ? "" : "’s"} toegevoegd. Per inbreuk zijn maximaal ${MAX_FOTOS_PER_INBREUK} foto’s mogelijk.`,
+        `Er werden alleen ${toegevoegd.length} foto${toegevoegd.length === 1 ? "" : "’s"} toegevoegd. Per inbreuk zijn maximaal ${MAX_FOTOS_PER_INBREUK} foto’s mogelijk.`,
       );
     } else {
       setExportFout("");
@@ -1905,7 +1900,11 @@ export default function InspectieUitvoerenClient({
 
     setFotos([
       ...fotos,
-      ...nieuweFotos.slice(0, beschikbarePlaatsen),
+      ...toegevoegd.map((bestand) => ({
+        id: maakTijdelijkId(),
+        naam: bestand.name,
+        bestand,
+      })),
     ]);
   }
 
@@ -4613,13 +4612,19 @@ export default function InspectieUitvoerenClient({
                       type="file"
                       accept="image/*"
                       multiple
-                      onChange={(event) =>
-                        behandelFotos(
-                          event.target.files,
-                        )
-                      }
-                      className="mt-2 block min-w-0 max-w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-700"
+                      disabled={fotos.length >= MAX_FOTOS_PER_INBREUK}
+                      aria-describedby="inbreukfotos-hulp"
+                      onChange={(event) => {
+                        behandelFotos(event.currentTarget.files);
+                        event.currentTarget.value = "";
+                      }}
+                      className="mt-2 block min-w-0 max-w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-700 disabled:opacity-60"
                     />
+
+                    <p aria-live="polite" className="mt-2 text-sm font-medium text-slate-700">
+                      {fotos.length} van {MAX_FOTOS_PER_INBREUK} foto’s toegevoegd
+                      {fotos.length >= MAX_FOTOS_PER_INBREUK ? " · Maximum bereikt." : "."}
+                    </p>
 
                     {fotos.length > 0 && (
                       <div className="mt-3 rounded-lg bg-slate-50 p-4">
@@ -4680,12 +4685,9 @@ export default function InspectieUitvoerenClient({
                       </div>
                     )}
 
-                    <p className="mt-2 text-sm text-slate-500">
-                      Voeg maximaal twee foto’s toe. Deze foto’s horen
-                      uitsluitend bij deze
-                      concrete inbreuk. In het
-                      Word-verslag worden ze
-                      naast elkaar onder de vaststellingen geplaatst.
+                    <p id="inbreukfotos-hulp" className="mt-2 text-sm text-slate-500">
+                      In het Word-verslag staan deze foto’s onder de vaststellingen,
+                      met maximaal twee foto’s per rij.
                     </p>
                     </div>
                   </section>
