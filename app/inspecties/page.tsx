@@ -9,6 +9,7 @@ import { ruimVervallenPrullenmandOp } from "@/lib/retentie";
 import { lijstRokenConcepten } from "@/lib/roken-concept-opslag";
 
 import InspectieActies from "./InspectieActies";
+import RokenConceptActies from "./RokenConceptActies";
 
 export const dynamic = "force-dynamic";
 
@@ -113,6 +114,7 @@ export default async function InspectiesPagina({ searchParams }: Props) {
                     )}
                     {dossier.type === "Inspectie" && <InspectieActies inspectieId={dossier.id} verwijderd={toonPrullenmand} />}
                     {dossier.type === "Fotodossier" && <AfstappingPrullenmandActies afstappingId={dossier.id} flow={dossier.flow || dossier.naam} verwijderdOp={dossier.verwijderdOp ?? null} dossierType="Fotodossier" />}
+                    {toonOpenstaand && dossier.type === "105 - roken" && <RokenConceptActies conceptId={dossier.id} flow={dossier.flow} nummerplaat={dossier.naam} />}
                   </div>
                 </div>
               </article>

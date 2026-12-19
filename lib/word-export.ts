@@ -527,6 +527,9 @@ function maakOntmoetePersonenParagrafen(
         after: 120,
         line: ENKELE_REGELAFSTAND,
       },
+      ...(geldigePersonen.length === 0 && {
+        children: [new TextRun({ text: "/", size: HOOFDTEKST_GROOTTE, font: LETTERTYPE })],
+      }),
     }),
   ];
 }
