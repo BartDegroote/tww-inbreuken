@@ -101,7 +101,10 @@ const LETTERTYPE = "Verdana";
 const HOOFDTEKST_GROOTTE = 20; // 10 pt
 const WETTELIJKE_VERWIJZING_GROOTTE = 18; // 9 pt
 const ENKELE_REGELAFSTAND = 240;
-const AFSTAND_VOOR_WETTELIJKE_VERWIJZING = 20; // 1 pt
+const AFSTAND_VOOR_VASTSTELLING = 80; // 4 pt
+const AFSTAND_VOOR_EERSTE_DETAILPUNT = 60; // 3 pt
+const AFSTAND_ROND_INBREUKFOTOS = 120; // 6 pt
+const AFSTAND_VOOR_WETTELIJKE_VERWIJZING = 120; // 6 pt
 const AFSTAND_NA_WETTELIJKE_VERWIJZING = 360;
 
 // ImageRun gebruikt pixels. 5 cm bij 96 dpi is ongeveer 189 px.
@@ -700,32 +703,35 @@ function voegSitueringToe(
     );
   };
 
-  if (
-    opgeschoondeTekst &&
-    !specifiekeElementenAlsSituering
-  ) {
+  const toonVaststelling = Boolean(opgeschoondeTekst) && !specifiekeElementenAlsSituering;
+  if (toonVaststelling) {
     voegOnderdeelToe(
       opgeschoondeTekst,
       "☐",
       SITUERING_TEKST_INSPrONG,
-      0,
+      AFSTAND_VOOR_VASTSTELLING,
     );
   }
 
-  opgeschoondeElementen.forEach((element) => {
+  opgeschoondeElementen.forEach((element, index) => {
     voegOnderdeelToe(
       element,
       specifiekeElementenAlsSituering ? "☐" : "▪",
       specifiekeElementenAlsSituering
         ? SITUERING_TEKST_INSPrONG
         : SPECIFIEK_ELEMENT_TEKST_INSPrONG,
-      0,
+      index === 0
+        ? toonVaststelling
+          ? AFSTAND_VOOR_EERSTE_DETAILPUNT
+          : AFSTAND_VOOR_VASTSTELLING
+        : 0,
     );
   });
 }
 
 function maakFotoParagrafen(
   fotos?: WordFoto[],
+  soort: "opmerking" | "inbreuk" = "opmerking",
 ): Paragraph[] {
   if (!fotos?.length) {
     return [];
@@ -847,10 +853,12 @@ function maakFotoParagrafen(
         left: TEKST_INSPrONG,
       },
       spacing: {
-        before: rijIndex === 0 ? 50 : 0,
+        before: rijIndex === 0
+          ? soort === "inbreuk" ? AFSTAND_ROND_INBREUKFOTOS : 50
+          : 0,
         after:
           rijIndex === fotoRijen.length - 1
-            ? 140
+            ? soort === "inbreuk" ? AFSTAND_ROND_INBREUKFOTOS : 140
             : 50,
       },
       children: afbeeldingRuns,
@@ -925,6 +933,7 @@ function maakInbreukParagrafen(
   kinderen.push(
     ...maakFotoParagrafen(
       inbreuk.fotos,
+      "inbreuk",
     ),
   );
 
@@ -1296,7 +1305,7 @@ function maakEaoInbreukOnderdelen(
         },
       ],
       spacing: {
-        before: 0,
+        before: AFSTAND_VOOR_VASTSTELLING,
         after: 0,
         line: ENKELE_REGELAFSTAND,
       },
@@ -1326,6 +1335,7 @@ function maakEaoInbreukOnderdelen(
   onderdelen.push(
     ...maakFotoParagrafen(
       inbreuk.fotos,
+      "inbreuk",
     ),
   );
 
