@@ -98,3 +98,63 @@ test("Fotoparagrafen bij andere opmerkingen houden hun bestaande afstand", async
   assert.match(fotoRij.spacing, /w:before="50"/);
   assert.match(fotoRij.spacing, /w:after="140"/);
 });
+
+test("Tussen inbreuken staat 12 pt, met en zonder voorafgaande wettelijke verwijzing", async () => {
+  const regels = await leesExport([
+    { ...voorbeeld, wettelijkeVerwijzing: "Eerste regel van de verwijzing.\nTweede regel van de verwijzing." },
+    { ...voorbeeld, beschrijving: "Tweede inbreuk zonder wettelijke verwijzing.", fotos: [], vaststellingen: [], wettelijkeVerwijzing: "" },
+    { ...voorbeeld, beschrijving: "Derde inbreuk.", fotos: [], vaststellingen: [] },
+  ], {}, "tussen-inbreuken.docx");
+  const eersteRegel = regels.find(({ tekst }) => tekst === "Eerste regel van de verwijzing.");
+  assert.ok(eersteRegel);
+  assert.match(eersteRegel.spacing, /w:after="360"/);
+  const laatsteRegel = regels.find(({ tekst }) => tekst === "Tweede regel van de verwijzing.");
+  assert.ok(laatsteRegel);
+  assert.match(laatsteRegel.spacing, /w:after="0"/);
+  const tweede = regels.findIndex(({ tekst }) => tekst === "Tweede inbreuk zonder wettelijke verwijzing.");
+  const derde = regels.findIndex(({ tekst }) => tekst === "Derde inbreuk.");
+  assert.ok(tweede >= 0);
+  assert.equal(derde, tweede + 1);
+  for (const kop of [regels[tweede], regels[derde]]) {
+    assert.match(kop.spacing, /w:before="240"/);
+    assert.match(kop.spacing, /w:line="240"/);
+    assert.match(kop.xml, /<w:numPr>/);
+  }
+  assert.match(regels[derde + 1].spacing, /w:after="360"/);
+});
+
+test("Dezelfde 12 pt geldt voor en na een EAO-inbreuk", async () => {
+  const regels = await leesExport([
+    { ...voorbeeld, fotos: [] },
+    {
+      ...voorbeeld,
+      beschrijving: "Inbreuk met EAO-codes.",
+      inbreukType: "EAO_CODES",
+      fotos: [],
+      wettelijkeVerwijzing: "Verwijzing bij de EAO-inbreuk.",
+      afwijkendeGebeurtenisCode: "51",
+      betrokkenVoorwerpCode: "01.02",
+      soortLetselCode: "020",
+    },
+    { ...voorbeeld, beschrijving: "Inbreuk na de EAO-inbreuk.", fotos: [] },
+  ], {
+    ernstigArbeidsongeval: {
+      slachtofferVoornaam: "Alex",
+      slachtofferNaam: "Voorbeeld",
+      ongevalsdatum: "2026-12-19",
+      slachtofferWerkHervat: null,
+      werkhervattingsdatum: "",
+      werkpostBezocht: null,
+      actieplanBeoordeeld: false,
+    },
+  });
+  for (const tekst of ["Inbreuk met EAO-codes.", "Inbreuk na de EAO-inbreuk."]) {
+    const kop = regels.find((regel) => regel.tekst === tekst);
+    assert.ok(kop);
+    assert.match(kop.spacing, /w:before="240"/);
+    assert.match(kop.xml, /<w:numPr>/);
+  }
+  const verwijzing = regels.find(({ tekst }) => tekst === "Verwijzing bij de EAO-inbreuk.");
+  assert.ok(verwijzing);
+  assert.match(verwijzing.spacing, /w:after="0"/);
+});

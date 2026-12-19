@@ -105,7 +105,8 @@ const AFSTAND_VOOR_VASTSTELLING = 80; // 4 pt
 const AFSTAND_VOOR_EERSTE_DETAILPUNT = 60; // 3 pt
 const AFSTAND_ROND_INBREUKFOTOS = 120; // 6 pt
 const AFSTAND_VOOR_WETTELIJKE_VERWIJZING = 120; // 6 pt
-const AFSTAND_NA_WETTELIJKE_VERWIJZING = 360;
+const AFSTAND_NA_WETTELIJKE_VERWIJZING = 360; // 18 pt buiten de overgang tussen twee inbreuken
+const AFSTAND_TUSSEN_INBREUKEN = 240; // 12 pt
 
 // ImageRun gebruikt pixels. 5 cm bij 96 dpi is ongeveer 189 px.
 const FOTO_HOOGTE_PX = 189;
@@ -354,6 +355,7 @@ function voegGewoneTekstParagrafenToe(
     themaGrijs?: boolean;
     afstandVoor?: number;
     afstandNa?: number;
+    afstandNaLaatste?: number;
     regelafstand?: number;
   },
 ) {
@@ -390,8 +392,9 @@ function voegGewoneTekstParagrafenToe(
             index === 0
               ? opties?.afstandVoor ?? 0
               : 0,
-          after:
-            opties?.afstandNa ?? 0,
+          after: index === regels.length - 1
+            ? opties?.afstandNaLaatste ?? opties?.afstandNa ?? 0
+            : opties?.afstandNa ?? 0,
           line:
             opties?.regelafstand ??
             ENKELE_REGELAFSTAND,
@@ -869,6 +872,7 @@ function maakFotoParagrafen(
 function maakInbreukParagrafen(
   inbreuk: WordInbreuk,
   index: number,
+  heeftVolgendeInbreuk: boolean,
   vorigeBriefDatum?: string,
 ): Paragraph[] {
   const beschrijvingsRuns =
@@ -891,7 +895,7 @@ function maakInbreukParagrafen(
       },
       spacing: {
         before:
-          index === 0 ? 40 : 0,
+          index === 0 ? 40 : AFSTAND_TUSSEN_INBREUKEN,
         after: 0,
         line: ENKELE_REGELAFSTAND,
       },
@@ -993,6 +997,7 @@ function maakInbreukParagrafen(
         AFSTAND_VOOR_WETTELIJKE_VERWIJZING,
       afstandNa:
         AFSTAND_NA_WETTELIJKE_VERWIJZING,
+      afstandNaLaatste: heeftVolgendeInbreuk ? 0 : undefined,
       regelafstand:
         ENKELE_REGELAFSTAND,
     },
@@ -1213,6 +1218,7 @@ function maakEaoInbreukOnderdelen(
   inbreuk: WordInbreuk,
   index: number,
   gegevens: WordOngevalsgegevens,
+  heeftVolgendeInbreuk: boolean,
   vorigeBriefDatum?: string,
 ): Array<Paragraph | Table> {
   const volledigeNaam = [
@@ -1245,7 +1251,7 @@ function maakEaoInbreukOnderdelen(
         level: 0,
       },
       spacing: {
-        before: index === 0 ? 40 : 0,
+        before: index === 0 ? 40 : AFSTAND_TUSSEN_INBREUKEN,
         after: 0,
         line: ENKELE_REGELAFSTAND,
       },
@@ -1355,6 +1361,7 @@ function maakEaoInbreukOnderdelen(
         AFSTAND_VOOR_WETTELIJKE_VERWIJZING,
       afstandNa:
         AFSTAND_NA_WETTELIJKE_VERWIJZING,
+      afstandNaLaatste: heeftVolgendeInbreuk ? 0 : undefined,
       regelafstand:
         ENKELE_REGELAFSTAND,
     },
@@ -1663,7 +1670,8 @@ export function maakWordDocument(inspectie: WordInspectie): Document {
           ...maakVaststellingenInleiding(),
 
           ...inspectie.inbreuken.flatMap(
-            (inbreuk, index) => {
+            (inbreuk, index, inbreuken) => {
+              const heeftVolgendeInbreuk = index < inbreuken.length - 1;
               if (
                 inbreuk.inbreukType ===
                   "EAO_CODES" &&
@@ -1673,6 +1681,7 @@ export function maakWordDocument(inspectie: WordInspectie): Document {
                   inbreuk,
                   index,
                   inspectie.ernstigArbeidsongeval,
+                  heeftVolgendeInbreuk,
                   inspectie.vorigeBriefDatum,
                 );
               }
@@ -1680,6 +1689,7 @@ export function maakWordDocument(inspectie: WordInspectie): Document {
               return maakInbreukParagrafen(
                 inbreuk,
                 index,
+                heeftVolgendeInbreuk,
                 inspectie.vorigeBriefDatum,
               );
             },
