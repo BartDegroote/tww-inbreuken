@@ -6,10 +6,10 @@ export function fotodossierHref(id: string) {
   return `/fotodossier?id=${encodeURIComponent(id)}`;
 }
 
-export function valideerFotodossierBasis(waarde: unknown): { basis: FotodossierBasis } | { fout: string; veld?: keyof FotodossierBasis } {
+export function valideerFotodossierBasis(waarde: unknown, alsConcept = false): { basis: FotodossierBasis } | { fout: string; veld?: keyof FotodossierBasis } {
   if (!waarde || typeof waarde !== "object") return { fout: "Controleer de gegevens van het fotodossier." };
   const { adres, datum, flow } = waarde as Record<string, unknown>;
-  if (typeof adres !== "string" || !adres.trim() || adres.length > MAX_FOTODOSSIER_ADRES || /\p{Cc}/u.test(adres)) {
+  if (typeof adres !== "string" || (!alsConcept && !adres.trim()) || adres.length > MAX_FOTODOSSIER_ADRES || /\p{Cc}/u.test(adres)) {
     return { fout: "Vul de locatie van de foto’s in.", veld: "adres" };
   }
   if (typeof datum !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(datum) || datum.startsWith("0000")) {

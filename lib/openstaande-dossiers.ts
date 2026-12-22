@@ -27,7 +27,7 @@ export function maakDossierOverzicht(inspecties: Inspectie[], afstappingen: Afst
       href: `/inspecties/uitvoeren?id=${encodeURIComponent(id)}`,
     })),
     ...afstappingen.map(({ id, flow, onderneming, adres, afstappingsdatum, gewijzigdOp, losFotodossier, verwijderdOp, _count }): Dossier => losFotodossier ? ({
-      id, flow, gewijzigdOp, type: "Fotodossier", naam: adres,
+      id, flow, gewijzigdOp, type: "Fotodossier", naam: adres || "Fotodossier zonder locatie",
       details: `${formatteerDatum(afstappingsdatum)} · ${_count.fotos} foto${_count.fotos === 1 ? "" : "’s"}`,
       href: fotodossierHref(id), verwijderdOp: verwijderdOp?.toISOString(),
     }) : ({

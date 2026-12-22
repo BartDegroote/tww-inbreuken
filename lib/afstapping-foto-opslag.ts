@@ -1,7 +1,7 @@
 import type { Prisma } from "@/app/generated/prisma/client";
 import { FOTO_ID_PATROON, leesFotoMarkeringen, leesFotoPijlen, MAX_DOSSIERFOTOS, MAX_FOTO_OMSCHRIJVING } from "./afstapping-fotos";
 
-export function normaliseerFotoOpslag(wijzigingen: unknown, verwijderdeIds: unknown, alleenDossier = false) {
+export function normaliseerFotoOpslag(wijzigingen: unknown, verwijderdeIds: unknown, alleenDossier = false, leegBijschriftToegestaan = false) {
   const maximum = MAX_DOSSIERFOTOS + (alleenDossier ? 0 : 2);
   if (!Array.isArray(wijzigingen) || wijzigingen.length > maximum || !Array.isArray(verwijderdeIds) || verwijderdeIds.length > maximum) return null;
   const geldigId = (id: unknown): id is string => typeof id === "string" && FOTO_ID_PATROON.test(id);
@@ -16,7 +16,9 @@ export function normaliseerFotoOpslag(wijzigingen: unknown, verwijderdeIds: unkn
     gezien.add(waarde.id);
     if (waarde.omschrijving !== undefined && typeof waarde.omschrijving !== "string") return null;
     const omschrijving = waarde.omschrijving?.trim();
-    if ((alleenDossier || omschrijving !== undefined) && (!omschrijving || omschrijving.length > MAX_FOTO_OMSCHRIJVING)) return null;
+    if (alleenDossier && omschrijving === undefined) return null;
+    if (omschrijving !== undefined &&
+      ((!omschrijving && !leegBijschriftToegestaan) || omschrijving.length > MAX_FOTO_OMSCHRIJVING)) return null;
     const markeringen = leesFotoMarkeringen(waarde.markeringen);
     const pijlen = waarde.pijlen === undefined ? undefined : leesFotoPijlen(waarde.pijlen);
     if (!markeringen || pijlen === null) return null;

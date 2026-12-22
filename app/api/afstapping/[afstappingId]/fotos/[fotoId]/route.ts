@@ -84,7 +84,7 @@ export async function POST(request: Request, { params }: Props) {
   const omschrijving = categorie === "DOSSIER"
     ? (typeof tekst === "string" ? tekst.trim() : "")
     : ARBEIDSMIDDEL_FOTOS[categorie];
-  if (!omschrijving || omschrijving.length > MAX_FOTO_OMSCHRIJVING) {
+  if (omschrijving.length > MAX_FOTO_OMSCHRIJVING) {
     return fout("Vul een geldig bijschrift in voor deze foto.", 400);
   }
   if (!(bestand instanceof File) || bestand.size === 0) return fout("Ongeldig fotobestand.", 400);
@@ -98,7 +98,10 @@ export async function POST(request: Request, { params }: Props) {
     const resultaat = await prisma.$transaction(async (transactie) => {
       // Serialiseer uploads per dossier, ook als het dossier in twee tabbladen openstaat.
       const eigenaar = await transactie.afstapping.updateMany({
-        where: { id: afstappingId, gebruikerId: gebruiker.id, verwijderdOp: null, ...(categorie !== "DOSSIER" && { losFotodossier: false }) },
+        where: {
+          id: afstappingId, gebruikerId: gebruiker.id, verwijderdOp: null,
+          ...(categorie !== "DOSSIER" ? { losFotodossier: false } : !omschrijving ? { losFotodossier: true } : {}),
+        },
         data: { gewijzigdOp: new Date() },
       });
       if (eigenaar.count === 0) return "niet-gevonden";
@@ -124,7 +127,7 @@ export async function POST(request: Request, { params }: Props) {
       return "bewaard";
     });
 
-    if (resultaat === "niet-gevonden") return fout("Afstapping niet gevonden.", 404);
+    if (resultaat === "niet-gevonden") return fout(omschrijving ? "Afstapping niet gevonden." : "Dossier niet beschikbaar of vul eerst een bijschrift in.", 404);
     if (resultaat === "conflict") return fout("Deze foto-ID is al in gebruik.", 409);
     if (resultaat === "vol") {
       return fout(categorie === "DOSSIER" ? `Maximum ${MAX_DOSSIERFOTOS} dossierfoto’s bereikt.` : "Dit fotovak is al ingevuld.", 409);

@@ -1,6 +1,39 @@
 import { Prisma } from "@/app/generated/prisma/client";
 
-import { FOTO_ID_PATROON, MAX_DOSSIERFOTOS } from "./afstapping-fotos";
+import { FOTO_ID_PATROON, leesFotoMarkeringen, leesFotoPijlen, MAX_DOSSIERFOTOS, type AfstappingFoto } from "./afstapping-fotos";
+
+export function geldigeFotovolgorde(ids: unknown): ids is string[] {
+  return Array.isArray(ids) && ids.length <= MAX_DOSSIERFOTOS &&
+    ids.every((id) => typeof id === "string" && FOTO_ID_PATROON.test(id)) &&
+    new Set(ids).size === ids.length;
+}
+
+export class FotovolgordeFout extends Error {}
+
+export function voegFotovolgordeSamen<T extends { id: string }>(zichtbaar: string[], bewaard: T[]) {
+  const bewaardeIds = new Set(bewaard.map(({ id }) => id));
+  const ontbrekendeIndex = zichtbaar.findIndex((id) => !bewaardeIds.has(id));
+  if (ontbrekendeIndex !== -1) {
+    throw new FotovolgordeFout(`Foto ${ontbrekendeIndex + 1} staat niet meer in het bewaarde dossier. Voeg die foto opnieuw toe of haal ze uit deze lijst en sla opnieuw op.`);
+  }
+  const gekozen = new Set(zichtbaar);
+  const extra = bewaard.filter(({ id }) => !gekozen.has(id));
+  return { ids: [...zichtbaar, ...extra.map(({ id }) => id)], extra };
+}
+
+// Alleen aanroepen nadat de transactie het actieve, eigen fotodossier heeft vergrendeld.
+export async function schrijfLosseFotovolgorde(transactie: Prisma.TransactionClient, afstappingId: string, ids: string[]): Promise<AfstappingFoto[]> {
+  const bewaard = await transactie.afstappingFoto.findMany({
+    where: { afstappingId, categorie: "DOSSIER" },
+    select: { id: true, volgorde: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },
+    orderBy: [{ volgorde: "asc" }, { id: "asc" }],
+  });
+  const samen = voegFotovolgordeSamen(ids, bewaard);
+  await schrijfPosities(transactie, afstappingId, samen.ids, bewaard);
+  return samen.extra.map(({ id, categorie, omschrijving, markeringen, pijlen }) => ({
+    id, categorie, omschrijving, markeringen: leesFotoMarkeringen(markeringen) ?? [], pijlen: leesFotoPijlen(pijlen) ?? [],
+  }));
+}
 
 export async function schrijfAfstappingFotovolgorde(
   transactie: Prisma.TransactionClient,
@@ -8,9 +41,7 @@ export async function schrijfAfstappingFotovolgorde(
   gebruikerId: string,
   fotoIds: string[],
 ): Promise<{ fout: string } | undefined> {
-  if (!Array.isArray(fotoIds) || fotoIds.length > MAX_DOSSIERFOTOS ||
-    fotoIds.some((id) => typeof id !== "string" || !FOTO_ID_PATROON.test(id)) ||
-    new Set(fotoIds).size !== fotoIds.length) {
+  if (!geldigeFotovolgorde(fotoIds)) {
     return { fout: "Ongeldige fotovolgorde." };
   }
 
@@ -32,6 +63,12 @@ export async function schrijfAfstappingFotovolgorde(
     return { fout: "De fotolijst is intussen gewijzigd, mogelijk in een ander tabblad." };
   }
 
+  await schrijfPosities(transactie, afstappingId, fotoIds, bewaard);
+}
+
+async function schrijfPosities(
+  transactie: Prisma.TransactionClient, afstappingId: string, fotoIds: string[], bewaard: { id: string; volgorde: number }[],
+) {
   // Hergebruik bestaande posities; nieuwe uploads belanden nog steeds achteraan.
   const rijen = fotoIds.flatMap((id, index) => id === bewaard[index].id
     ? []

@@ -35,7 +35,7 @@ export function useFotoOpslag(initieleFotos: AfstappingFoto[], setFotos: Dispatc
     if (!foto.bestand || uploadsGestart.current.has(foto.id)) verwijderdeIds.current.add(foto.id);
   }
 
-  async function bewaarFotoBestanden(dossierId: string, fotos: FotoConcept[], onStatus: (melding: string) => void): Promise<string | undefined> {
+  async function uploadFotoBestanden(dossierId: string, fotos: FotoConcept[], onStatus: (melding: string) => void): Promise<string | undefined> {
     const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
     const uploads = fotos.filter((foto) => foto.bestand);
     for (const [index, foto] of uploads.entries()) {
@@ -45,7 +45,7 @@ export function useFotoOpslag(initieleFotos: AfstappingFoto[], setFotos: Dispatc
         await uploadAfstappingFoto(dossierId, foto);
       } catch (error) {
         const titel = foto.categorie === "DOSSIER" ? `Foto ${dossierfotos.indexOf(foto) + 1}` : ARBEIDSMIDDEL_FOTOS[foto.categorie];
-        return `${titel}: ${error instanceof Error ? error.message : "Upload mislukt."} De eerdere wijzigingen zijn bewaard.`;
+        return `${titel}: ${error instanceof Error ? error.message : "Upload mislukt."}`;
       }
       uploadsGestart.current.delete(foto.id);
       bewaardeMeta.current?.set(foto.id, metaSleutel(foto));
@@ -53,7 +53,19 @@ export function useFotoOpslag(initieleFotos: AfstappingFoto[], setFotos: Dispatc
       geefFotoUrlVrij(foto.url);
     }
 
+  }
+
+  function voegBewaardeFotosToe(dossierId: string, fotos: AfstappingFoto[]) {
+    if (!fotos.length) return;
+    for (const foto of fotos) bewaardeMeta.current?.set(foto.id, metaSleutel(foto));
+    setFotos((huidig) => [...huidig, ...laadFotoConcepten(dossierId, fotos)]);
+  }
+
+  async function bewaarFotoBestanden(dossierId: string, fotos: FotoConcept[], onStatus: (melding: string) => void): Promise<string | undefined> {
+    const uploadfout = await uploadFotoBestanden(dossierId, fotos, onStatus);
+    if (uploadfout) return `${uploadfout} De eerdere wijzigingen zijn bewaard.`;
     if (volgordeGewijzigd.current) {
+      const dossierfotos = fotos.filter((foto) => foto.categorie === "DOSSIER");
       const resultaat = await bewaarAfstappingFotovolgorde(dossierId, dossierfotos.map(({ id }) => id))
         .catch(() => ({ fout: "Probeer opnieuw op te slaan." }));
       if (resultaat?.fout) return `De foto’s zijn opgeslagen, maar de fotovolgorde niet. ${resultaat.fout}`;
@@ -61,5 +73,8 @@ export function useFotoOpslag(initieleFotos: AfstappingFoto[], setFotos: Dispatc
     }
   }
 
-  return { planMetadata, markeerVerwijderd, markeerVolgordeGewijzigd: () => { volgordeGewijzigd.current = true; }, bewaarFotoBestanden };
+  return {
+    planMetadata, markeerVerwijderd, markeerVolgordeGewijzigd: () => { volgordeGewijzigd.current = true; },
+    bewaarFotoBestanden, uploadFotoBestanden, voegBewaardeFotosToe,
+  };
 }

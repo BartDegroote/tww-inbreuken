@@ -10,7 +10,7 @@ import { laadFotoConcepten, useFotoOpslag } from "@/app/componenten/fotodossier/
 import { ontbrekendFotobijschrift, verplaatsDossierfoto, type AfstappingFoto, type FotoConcept } from "@/lib/afstapping-fotos";
 import { fotodossierHref, MAX_FOTODOSSIER_ADRES, MAX_FOTODOSSIER_FLOW, valideerFotodossierBasis, type FotodossierBasis } from "@/lib/fotodossier";
 
-import { bewaarFotodossier } from "./actions";
+import { bewaarFotodossier, maakFotodossierConcept } from "./actions";
 
 const veld = "mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-normal text-slate-950 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100";
 const kaart = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5";
@@ -25,22 +25,25 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
   const [fotos, setFotos] = useState<FotoConcept[]>(() => dossierId ? laadFotoConcepten(dossierId, initieleFotos) : []);
   const [status, setStatus] = useState("");
   const [fout, setFout] = useState("");
-  const [bezig, setBezig] = useState<"opslaan" | "exporteren" | null>(null);
+  const [bezig, setBezig] = useState<"fotos" | "opslaan" | "exporteren" | null>(null);
   const [nietOpgeslagen, setNietOpgeslagen] = useState(false);
   const actieBezig = useRef(false);
   const aanmaakId = useRef<string | null>(null);
   const { maakFotoConcepten, geefFotoUrlVrij } = useFotoBestanden();
-  const { planMetadata, markeerVerwijderd, markeerVolgordeGewijzigd, bewaarFotoBestanden } = useFotoOpslag(initieleFotos, setFotos, geefFotoUrlVrij);
+  const { planMetadata, markeerVerwijderd, uploadFotoBestanden, voegBewaardeFotosToe } = useFotoOpslag(initieleFotos, setFotos, geefFotoUrlVrij);
+  const fotosWachten = fotos.filter((foto) => foto.bestand).length;
+  const bevestigingNodig = nietOpgeslagen || fotosWachten > 0;
 
   useEffect(() => {
-    if (!nietOpgeslagen) return;
+    if (!bevestigingNodig) return;
     const waarschuw = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
     window.addEventListener("beforeunload", waarschuw);
     return () => window.removeEventListener("beforeunload", waarschuw);
-  }, [nietOpgeslagen]);
+  }, [bevestigingNodig]);
 
   function bevestigVerlaten() {
-    return !nietOpgeslagen || window.confirm("Niet-opgeslagen wijzigingen gaan verloren. Wil je dit fotodossier verlaten?");
+    if (fotosWachten) return window.confirm("Nog niet alle foto’s zijn bewaard. Als je dit scherm verlaat, moet je die foto’s opnieuw toevoegen. Toch verlaten?");
+    return !nietOpgeslagen || window.confirm("Je wijzigingen in dit fotodossier zijn nog niet opgeslagen. Toch verlaten?");
   }
 
   function wisFeedback() {
@@ -59,8 +62,9 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
     setStatus("");
     setFout(fout);
     if (toegevoegd.length) {
-      setNietOpgeslagen(true);
-      setFotos((huidig) => [...huidig, ...toegevoegd]);
+      const volgendeFotos = [...fotos, ...toegevoegd];
+      setFotos(volgendeFotos);
+      void bewaarNieuweFotos(volgendeFotos);
     }
   }
 
@@ -81,7 +85,7 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
 
   function controleerInvoer(voorExport: boolean) {
     wisFeedback();
-    const resultaat = valideerFotodossierBasis(basis);
+    const resultaat = valideerFotodossierBasis(basis, !voorExport && (!!bewaardId || fotos.length > 0));
     if ("fout" in resultaat) {
       setFout(resultaat.fout);
       document.getElementById(`fotodossier-${resultaat.veld}`)?.focus();
@@ -91,13 +95,48 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
       setFout("Voeg minstens één foto toe.");
       return null;
     }
-    const ontbrekend = ontbrekendFotobijschrift(fotos);
+    const ontbrekend = voorExport ? ontbrekendFotobijschrift(fotos) : null;
     if (ontbrekend) {
       setFout(ontbrekend.melding);
       document.getElementById(ontbrekend.veldId)?.focus();
       return null;
     }
     return resultaat.basis;
+  }
+
+  async function zorgVoorDossier(gegevens: FotodossierBasis) {
+    if (bewaardId) return bewaardId;
+    const id = (aanmaakId.current ??= crypto.randomUUID());
+    const resultaat = await maakFotodossierConcept(id, gegevens);
+    if ("fout" in resultaat) throw new Error(resultaat.fout);
+    window.history.replaceState(null, "", fotodossierHref(id));
+    setBewaardId(id);
+    return id;
+  }
+
+  async function uploadWachtendeFotos(id: string, lijst: FotoConcept[]) {
+    const fotofout = await uploadFotoBestanden(id, lijst, setStatus);
+    if (fotofout) throw new Error(fotofout);
+  }
+
+  async function bewaarNieuweFotos(lijst: FotoConcept[]) {
+    actieBezig.current = true;
+    setBezig("fotos");
+    setStatus("Foto’s automatisch bewaren…");
+    try {
+      const huidigeBasis = valideerFotodossierBasis(basis, true);
+      const gegevens = "basis" in huidigeBasis ? huidigeBasis.basis : { ...initieleBasis, adres: "", flow: "" };
+      const id = await zorgVoorDossier(gegevens);
+      await uploadWachtendeFotos(id, lijst);
+      setStatus("Foto’s bewaard onder Inspecties.");
+    } catch (error) {
+      setStatus("");
+      const detail = error instanceof Error ? error.message : "De upload is niet gelukt.";
+      setFout(`${detail} Laat dit scherm open en kies ‘Fotodossier opslaan’ om de ontbrekende foto’s opnieuw te bewaren.`);
+    } finally {
+      actieBezig.current = false;
+      setBezig(null);
+    }
   }
 
   async function opslaan(event: FormEvent<HTMLFormElement>) {
@@ -109,19 +148,21 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
     setBezig("opslaan");
     setStatus("Fotodossier opslaan…");
     try {
-      const id = bewaardId ?? (aanmaakId.current ??= crypto.randomUUID());
+      const id = await zorgVoorDossier(gegevens);
+      await uploadWachtendeFotos(id, fotos);
       const plan = planMetadata(fotos);
-      const resultaat = await bewaarFotodossier({ id, aanmaken: !bewaardId, basis: gegevens, fotoWijzigingen: plan.wijzigingen, verwijderdeIds: plan.teVerwijderen });
+      setStatus("Fotovolgorde opslaan…");
+      const resultaat = await bewaarFotodossier({
+        id, basis: gegevens, fotoWijzigingen: plan.wijzigingen, verwijderdeIds: plan.teVerwijderen, fotoIds: fotos.map(({ id }) => id),
+      });
       if ("fout" in resultaat) throw new Error(resultaat.fout);
       plan.bevestig();
-      if (!bewaardId) {
-        setBewaardId(id);
-        window.history.replaceState(null, "", fotodossierHref(id));
-      }
-      const fotofout = await bewaarFotoBestanden(id, fotos, setStatus);
-      if (fotofout) throw new Error(fotofout);
+      voegBewaardeFotosToe(id, resultaat.extraFotos);
       setNietOpgeslagen(false);
-      setStatus("Fotodossier opgeslagen onder Inspecties.");
+      const extra = resultaat.extraFotos.length;
+      setStatus(extra
+        ? `Jouw volgorde is opgeslagen. ${extra === 1 ? "Eén eerder bewaarde foto staat" : `${extra} eerder bewaarde foto’s staan`} achteraan.`
+        : "Fotodossier en fotovolgorde opgeslagen onder Inspecties.");
     } catch (error) {
       setStatus("");
       setFout(error instanceof Error ? error.message : "Het fotodossier kon niet worden opgeslagen.");
@@ -158,19 +199,19 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
         <AppBalk bevestigVerlaten={bevestigVerlaten} />
 
         <form onSubmit={opslaan} className="mt-5 space-y-4">
-          <fieldset disabled={!!bezig} className="min-w-0 space-y-4">
+          <fieldset disabled={bezig === "opslaan" || bezig === "exporteren"} className="min-w-0">
             <section className={kaart} aria-labelledby="fotodossier-titel">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h1 id="fotodossier-titel" className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">Fotodossier</h1>
-                  <p className="mt-1 text-sm text-slate-600">Bewaar dit dossier onder Inspecties of genereer een losse PDF.</p>
+                  <h1 id="fotodossier-titel" className="text-3xl font-extrabold leading-tight tracking-tight text-slate-950 sm:text-4xl">Fotodossier</h1>
+                  <p className="mt-1 text-sm text-slate-600">Nieuwe foto’s worden automatisch bewaard. Bewaar bijschriften en volgorde met ‘Fotodossier opslaan’.</p>
                 </div>
                 {bewaardId ? <Link href="/fotodossier" onNavigate={(event) => { if (!bevestigVerlaten()) event.preventDefault(); }}
                   className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Nieuw fotodossier</Link> : null}
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
                 <label className="text-sm font-semibold text-slate-700">Locatie
-                  <input id="fotodossier-adres" value={basis.adres} required maxLength={MAX_FOTODOSSIER_ADRES} placeholder="Straat, nummer en plaats" className={veld}
+                  <input id="fotodossier-adres" value={basis.adres} maxLength={MAX_FOTODOSSIER_ADRES} placeholder="Straat, nummer en plaats" className={veld}
                     onChange={(event) => { setBasis({ ...basis, adres: event.target.value }); wijzigInvoer(); }} />
                 </label>
                 <label className="text-sm font-semibold text-slate-700">Datum foto’s
@@ -183,7 +224,9 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
                 </label>
               </div>
             </section>
+          </fieldset>
 
+          <fieldset disabled={!!bezig} className="min-w-0">
             <section aria-label="Foto’s en bijschriften" className={kaart}>
               <FotodossierEditor adres={basis.adres} fotos={fotos} kanFotosToevoegen={!bezig}
                 onVoegFotosToe={voegFotosToe} onVerwijderFoto={verwijderFoto}
@@ -191,7 +234,7 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
                 onWijzigMarkeringen={(id, markeringen, pijlen) => wijzigFoto(id, { markeringen, pijlen })}
                 onVerplaatsFoto={(fotoId, doelId) => {
                   if (actieBezig.current) return;
-                  wijzigInvoer(); markeerVolgordeGewijzigd();
+                  wijzigInvoer();
                   setFotos((huidig) => verplaatsDossierfoto(huidig, fotoId, doelId));
                 }} bewaarHint="Sla het fotodossier op om de volgorde te bewaren." />
             </section>
@@ -199,7 +242,9 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
 
           <div data-foto-actie-balk className="sticky bottom-0 z-30 flex flex-wrap items-center justify-end gap-3 rounded-t-xl border border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur">
             {fout ? <p role="alert" className="mr-auto text-sm font-semibold text-red-700">{fout}</p> : null}
-            {status ? <p role="status" className="mr-auto text-sm font-semibold text-slate-700">{status}</p> : null}
+            {status || fotosWachten ? <p role="status" className="mr-auto text-sm font-semibold text-slate-700">
+              {status || `Nog ${fotosWachten} ${fotosWachten === 1 ? "foto" : "foto’s"} niet bewaard.`}
+            </p> : null}
             <button type="submit" disabled={!!bezig} className="min-h-11 rounded-xl bg-blue-700 px-5 py-2.5 font-bold text-white hover:bg-blue-800 disabled:opacity-60">
               {bezig === "opslaan" ? "Opslaan…" : "Fotodossier opslaan"}
             </button>
