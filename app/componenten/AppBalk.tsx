@@ -55,6 +55,12 @@ export default function AppBalk({ bevestigVerlaten }: { bevestigVerlaten?: () =>
       actief: pathname === "/fotodossier",
     },
     {
+      href: "/opstellen-schrijven",
+      label: "Opstellen schrijven",
+      kortLabel: "Brief",
+      actief: pathname === "/opstellen-schrijven",
+    },
+    {
       href: "/instellingen",
       label: "Instellingen",
       kortLabel: "Inst.",
@@ -68,7 +74,7 @@ export default function AppBalk({ bevestigVerlaten }: { bevestigVerlaten?: () =>
     <header className="relative left-1/2 w-[calc(100vw-2rem)] max-w-screen-2xl -translate-x-1/2 rounded-xl border border-white/80 bg-white/85 p-1 shadow-[0_8px_28px_rgba(15,23,42,0.06)] backdrop-blur sm:w-[calc(100vw-3rem)] lg:w-[calc(100vw-4rem)]">
       <nav
         aria-label="Hoofdnavigatie"
-        className="grid grid-cols-7 gap-1 rounded-lg bg-slate-100 p-1"
+        className="grid grid-cols-8 gap-1 rounded-lg bg-slate-100 p-1"
       >
         {tabbladen.map((tabblad) => (
           <Link
@@ -81,16 +87,16 @@ export default function AppBalk({ bevestigVerlaten }: { bevestigVerlaten?: () =>
             aria-current={
               tabblad.actief ? "page" : undefined
             }
-            className={`flex min-h-10 min-w-0 items-center justify-center overflow-hidden rounded-lg px-1 py-2 text-center text-[10px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:px-3 sm:text-sm ${
+            className={`flex min-h-10 min-w-0 items-center justify-center overflow-hidden rounded-lg px-1 py-2 text-center text-[10px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:text-xs lg:px-3 lg:text-sm ${
               tabblad.actief
                 ? "bg-white text-blue-800 shadow-sm"
                 : "text-slate-600 hover:bg-white/70 hover:text-slate-900"
             }`}
           >
-            <span aria-hidden="true" className="max-w-full truncate whitespace-nowrap sm:hidden">
+            <span aria-hidden="true" className="max-w-full truncate whitespace-nowrap md:hidden">
               {tabblad.kortLabel}
             </span>
-            <span aria-hidden="true" className="hidden sm:inline">
+            <span aria-hidden="true" className="hidden md:inline">
               {tabblad.label}
             </span>
           </Link>

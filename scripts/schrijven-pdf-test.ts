@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { PDFDocument, PDFName, PDFPage } from "pdf-lib";
+
+import { maakSchrijvenBestandsnaam, normaliseerSchrijven } from "../lib/opstellen-schrijven";
+import { maakSchrijvenPdfBuffer } from "../lib/schrijven-pdf";
+
+const brief = {
+  onderneming: "Voorbeeldonderneming NV",
+  persoon: "Mevrouw Sam Voorbeeld",
+  adres: "Voorbeeldstraat 10\n9000 Gent",
+  onderwerp: "Aanvraag aanvullende informatie",
+  inhoud: "Geachte mevrouw Voorbeeld,\n\nGraag ontvang ik de meest recente versie van de documenten die we tijdens het gesprek hebben besproken. Kunt u ook bevestigen wie ik bij vragen kan contacteren?\n\nBij voorbaat dank voor uw medewerking.",
+};
+const hoofding = await readFile("public/sjablonen/516-afstapping-hoofding.png");
+const bron = await readFile("public/sjablonen/105-roken-sjabloon.pdf");
+const testmap = process.env.TWW_SCHRIJVEN_TESTMAP;
+
+test("Een brief bevat een vet onderwerp, het adresblok en een ondertekening maar geen 105-inhoud", async (t) => {
+  const origineel = PDFPage.prototype.drawText;
+  const tekenTekst = t.mock.method(PDFPage.prototype, "drawText", function (this: PDFPage, ...args: Parameters<typeof origineel>) {
+    return origineel.apply(this, args);
+  });
+  const bytes = await maakSchrijvenPdfBuffer(hoofding, bron, brief);
+  const paginas = await PDFDocument.load(bytes);
+  assert.equal(paginas.getPageCount(), 1);
+  assert.equal(paginas.catalog.get(PDFName.of("AcroForm")), undefined);
+  assert.equal(paginas.getPage(0).node.Annots()?.size() ?? 0, 0);
+  assert.equal(paginas.getPage(0).node.Resources()?.has(PDFName.of("XObject")), true);
+  const getekend = tekenTekst.mock.calls.map(({ arguments: args }) => args);
+  assert.deepEqual(getekend.slice(0, 4).map(([tekst]) => tekst), [
+    brief.onderneming, brief.persoon, "Voorbeeldstraat 10", "9000 Gent",
+  ]);
+  const [, onderwerp] = getekend.find(([tekst]) => tekst === `Betreft: ${brief.onderwerp}`)!;
+  assert.match(onderwerp?.font?.name ?? "", /bold/i);
+  const laatsteTekst = getekend.map(([tekst]) => tekst).join(" ");
+  assert.match(laatsteTekst, /Bart Degroote, Sociaal inspecteur/);
+  assert.doesNotMatch(laatsteTekst, /rookverbod|Schriftelijke waarschuwing|Nummerplaat|\*\*\*/i);
+  assert.equal(maakSchrijvenBestandsnaam(brief), `${brief.onderwerp} - ${brief.onderneming}.pdf`);
+  if (testmap) await writeFile(join(testmap, "testbrief.pdf"), bytes);
+});
+
+test("Een lange brief loopt door en eindigt met één ondertekening op de laatste pagina", async (t) => {
+  const origineel = PDFPage.prototype.drawText;
+  const calls: { pagina: PDFPage; tekst: string; y?: number }[] = [];
+  t.mock.method(PDFPage.prototype, "drawText", function (this: PDFPage, ...args: Parameters<typeof origineel>) {
+    calls.push({ pagina: this, tekst: args[0], y: args[1]?.y });
+    return origineel.apply(this, args);
+  });
+  const inhoud = Array.from({ length: 60 }, (_, index) => `Voorbeeldregel ${index + 1} met een toelichting.`).join("\n");
+  const bytes = await maakSchrijvenPdfBuffer(hoofding, bron, { ...brief, persoon: "", inhoud });
+  const pdf = await PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(), 2);
+  assert.deepEqual(calls.filter(({ tekst }) => tekst.startsWith("Voorbeeldregel")).map(({ tekst }) => tekst), inhoud.split("\n"));
+  const namen = calls.filter(({ tekst }) => tekst === "Bart Degroote,");
+  assert.equal(namen.length, 1);
+  assert.equal(namen[0].pagina, calls.find(({ tekst }) => tekst.startsWith("Voorbeeldregel 60"))?.pagina);
+  assert.ok(calls.every(({ y }) => y !== undefined && y >= 35));
+  if (testmap) await writeFile(join(testmap, "testbrief-lang.pdf"), bytes);
+});
+
+test("Lege verplichte velden worden gemeld; alineas blijven behouden", async () => {
+  assert.equal(normaliseerSchrijven({ ...brief, inhoud: "  Eerste zin.\r\n\r\nTweede zin. " }).inhoud, "Eerste zin.\n\nTweede zin.");
+  await assert.rejects(maakSchrijvenPdfBuffer(hoofding, bron, { ...brief, onderwerp: " " }), /onderwerp/);
+});

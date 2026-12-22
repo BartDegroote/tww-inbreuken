@@ -54,6 +54,13 @@ const keuzes = [
     kleur: "from-indigo-600 to-indigo-800",
     icoon: "fotodossier",
   },
+  {
+    href: "/opstellen-schrijven",
+    nummer: "08",
+    titel: "Opstellen schrijven",
+    kleur: "from-blue-600 to-indigo-800",
+    icoon: "schrijven",
+  },
 ];
 
 function DashboardIcoon({ type }: { type: string }) {
@@ -107,6 +114,12 @@ function DashboardIcoon({ type }: { type: string }) {
         <>
           <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
           <circle cx="12" cy="13" r="3" />
+        </>
+      )}
+      {type === "schrijven" && (
+        <>
+          <path d="M12 20H5V4h14v5M8 8h7M8 12h4" />
+          <path d="m14 18 1-3 5-5 2 2-5 5-3 1Z" />
         </>
       )}
     </svg>
