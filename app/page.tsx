@@ -57,7 +57,7 @@ const keuzes = [
   {
     href: "/opstellen-schrijven",
     nummer: "08",
-    titel: "Opstellen schrijven",
+    titel: "Brief opmaken",
     kleur: "from-blue-600 to-indigo-800",
     icoon: "schrijven",
   },

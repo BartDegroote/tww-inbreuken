@@ -56,7 +56,7 @@ export default function AppBalk({ bevestigVerlaten }: { bevestigVerlaten?: () =>
     },
     {
       href: "/opstellen-schrijven",
-      label: "Opstellen schrijven",
+      label: "Brief opmaken",
       kortLabel: "Brief",
       actief: pathname === "/opstellen-schrijven",
     },

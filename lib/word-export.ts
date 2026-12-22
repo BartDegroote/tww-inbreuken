@@ -4,6 +4,7 @@ import {
   type TekstSegment,
 } from "@/bibliotheek";
 import { MAX_FOTOS_PER_INBREUK } from "@/lib/inspectie-limieten";
+import { maakInspectieBestandsstam } from "@/lib/inspectie-bestandsnaam";
 
 import {
   AlignmentType,
@@ -210,21 +211,6 @@ class ThemaGrijzeTekstRun extends TextRun {
       );
     }
   }
-}
-
-function veiligeBestandsnaam(
-  waarde: string,
-): string {
-  const opgeschoond = waarde
-    .trim()
-    .replace(
-      /[<>:"/\\|?*\u0000-\u001F]/g,
-      " ",
-    )
-    .replace(/\s+/g, " ")
-    .replace(/\.+$/g, "");
-
-  return opgeschoond || "inspectie";
 }
 
 function tekstOfStreepje(
@@ -1718,27 +1704,7 @@ export function maakWordBestandsnaam(
     "flow" | "onderneming"
   >,
 ): string {
-  const flow = veiligeBestandsnaam(
-    inspectie.flow.replace(/\//g, " "),
-  );
-
-  const onderneming =
-    veiligeBestandsnaam(
-      inspectie.onderneming.toUpperCase(),
-    );
-
-  const bestandsdelen = [
-    flow !== "inspectie" ? flow : "",
-    "105",
-    onderneming !== "inspectie"
-      ? onderneming
-      : "",
-  ].filter(Boolean);
-
-  return `${
-    bestandsdelen.join(" ") ||
-    "Inspectie"
-  } - Inbreuken.docx`;
+  return `${maakInspectieBestandsstam({ ...inspectie, productnummer: "105" })} - Inbreuken.docx`;
 }
 
 export async function downloadWordVerslag(
