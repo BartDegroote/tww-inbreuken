@@ -7,7 +7,7 @@ import type { PrullenmandOpdracht } from "@/lib/afstapping-prullenmand";
 
 const knop = "inline-flex min-h-11 items-center justify-center rounded-xl border px-3 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-55";
 const neutraal = `${knop} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`;
-const definitief = `${knop} border-red-200 bg-white text-red-800 hover:bg-red-50`;
+const verwijderen = `${knop} border-red-200 bg-white text-red-800 hover:bg-red-50`;
 
 export default function AfstappingPrullenmandActies({ afstappingId, flow, verwijderdOp, dossierType = "Afstapping" }: {
   afstappingId: string;
@@ -37,8 +37,16 @@ export default function AfstappingPrullenmandActies({ afstappingId, flow, verwij
   return (
     <div className="flex flex-col items-start gap-2 sm:items-end">
       {verwijderdOp === null ? (
-        <button type="button" className={neutraal} disabled={bezig} onClick={() => uitvoer({ soort: "verplaats" })}>
-          {bezig ? "Verplaatsen…" : "Naar prullenmand"}
+        <button type="button" className={verwijderen} disabled={bezig} onClick={() => {
+          const waarschuwing = dossierType === "Afstapping"
+            ? " Een ingevuld rijksregisternummer wordt meteen gewist en komt bij terugzetten niet terug."
+            : "";
+          if (window.confirm(`${dossierType} ${flow} naar de prullenmand verplaatsen?${waarschuwing}`)) {
+            uitvoer({ soort: "verplaats" });
+          }
+        }}>
+          {bezig ? "Verwijderen…" : "Verwijderen"}
+          <span className="sr-only">: {dossierType} {flow}</span>
         </button>
       ) : bevestigen ? (
         <div className="max-w-sm rounded-xl border border-red-200 bg-red-50 p-3" aria-labelledby={`wis-${afstappingId}`}>
@@ -61,7 +69,7 @@ export default function AfstappingPrullenmandActies({ afstappingId, flow, verwij
           <button type="button" className={neutraal} disabled={bezig} onClick={() => uitvoer({ soort: "herstel", verwijderdOp })}>
             {bezig ? "Terugzetten…" : "Terugzetten"}
           </button>
-          <button type="button" ref={eersteBevestiging} className={definitief} disabled={bezig} onClick={() => {
+          <button type="button" ref={eersteBevestiging} className={verwijderen} disabled={bezig} onClick={() => {
             setBevestigen(true);
             setFout("");
             requestAnimationFrame(() => annuleerKnop.current?.focus());

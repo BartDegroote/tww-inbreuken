@@ -39,7 +39,7 @@ export default async function AfstappingenPagina({ searchParams }: Props) {
             </p>
             {!toonPrullenmand && afstappingen.length > 0 && (
               <p className="mt-2 text-sm text-slate-600">
-                Naar prullenmand wist het rijksregisternummer meteen. Bij terugzetten komt het nummer niet mee terug.
+                Bij verwijderen gaat de afstapping naar de prullenmand. Een ingevuld rijksregisternummer wordt meteen gewist en komt bij terugzetten niet terug.
               </p>
             )}
           </div>

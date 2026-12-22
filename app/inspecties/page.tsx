@@ -44,7 +44,7 @@ export default async function InspectiesPagina({ searchParams }: Props) {
   const [inspecties, afstappingen, roken] = await Promise.all([
     inspectiesOphalen,
     toonOpenstaand || toonPrullenmand ? prisma.afstapping.findMany({
-      where: { gebruikerId: gebruiker.id, ...(toonPrullenmand ? { losFotodossier: true, verwijderdOp: { not: null } } : { verwijderdOp: null }) },
+      where: { gebruikerId: gebruiker.id, verwijderdOp: toonPrullenmand ? { not: null } : null },
       select: {
         id: true, flow: true, onderneming: true, adres: true, afstappingsdatum: true, gewijzigdOp: true, losFotodossier: true, verwijderdOp: true,
         _count: { select: { fotos: { where: { categorie: "DOSSIER" } } } },
@@ -101,7 +101,7 @@ export default async function InspectiesPagina({ searchParams }: Props) {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       {dossier.flow && <p className="text-xs font-bold uppercase tracking-wider text-blue-700">{dossier.flow}</p>}
-                      {(toonOpenstaand || dossier.type === "Fotodossier") && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${typeKleur[dossier.type]}`}>{dossier.type}</span>}
+                      {(toonOpenstaand || dossier.type === "Fotodossier" || dossier.type === "Afstapping") && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${typeKleur[dossier.type]}`}>{dossier.type}</span>}
                     </div>
                     <h2 className="mt-1 break-words text-xl font-bold text-slate-900">{dossier.naam}</h2>
                     <p className="mt-2 text-sm text-slate-500">{dossier.details}</p>
@@ -113,7 +113,10 @@ export default async function InspectiesPagina({ searchParams }: Props) {
                       </Link>
                     )}
                     {dossier.type === "Inspectie" && <InspectieActies inspectieId={dossier.id} verwijderd={toonPrullenmand} />}
-                    {dossier.type === "Fotodossier" && <AfstappingPrullenmandActies afstappingId={dossier.id} flow={dossier.flow || dossier.naam} verwijderdOp={dossier.verwijderdOp ?? null} dossierType="Fotodossier" />}
+                    {(dossier.type === "Fotodossier" || dossier.type === "Afstapping") && (
+                      <AfstappingPrullenmandActies afstappingId={dossier.id} flow={dossier.flow || dossier.naam}
+                        verwijderdOp={dossier.verwijderdOp ?? null} dossierType={dossier.type} />
+                    )}
                     {toonOpenstaand && dossier.type === "105 - roken" && <RokenConceptActies conceptId={dossier.id} flow={dossier.flow} nummerplaat={dossier.naam} />}
                   </div>
                 </div>
@@ -123,7 +126,8 @@ export default async function InspectiesPagina({ searchParams }: Props) {
         )}
         {toonPrullenmand && (
           <p className="mt-5 text-sm text-slate-500">
-            Inspecties in de prullenmand worden na 30 dagen automatisch definitief verwijderd, inclusief foto’s.
+            Gewone inspecties in de prullenmand worden na 30 dagen definitief verwijderd, inclusief foto’s.
+            Afstappingen en fotodossiers blijven staan tot je ze terugzet of definitief verwijdert.
           </p>
         )}
       </div>

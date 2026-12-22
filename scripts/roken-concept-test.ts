@@ -95,3 +95,19 @@ test("Het overzicht mengt de vier dossiertypes en linkt naar het bijbehorende fo
   assert.equal(dossiers[1].details, "03/12/2026 · 2 foto’s");
   assert.equal(dossiers[3].details, "01/12/2026 · 1 inbreuk");
 });
+
+test("De gezamenlijke prullenmand behoudt de verwijdertijd van afstappingen en fotodossiers", () => {
+  const verwijderdOp = new Date("2026-12-19T13:15:00.000Z");
+  const gegevens = {
+    flow: "02/2026/0042", onderneming: "Voorbeeld", adres: "Straat 1", afstappingsdatum: "2026-12-18",
+    gewijzigdOp: verwijderdOp, verwijderdOp, _count: { fotos: 1 },
+  };
+  const dossiers = maakDossierOverzicht([], [
+    { ...gegevens, id: "afstap-test", losFotodossier: false },
+    { ...gegevens, id: "foto-test", losFotodossier: true },
+  ], []);
+  assert.deepEqual(dossiers.map(({ type, verwijderdOp }) => [type, verwijderdOp]), [
+    ["Afstapping", verwijderdOp.toISOString()],
+    ["Fotodossier", verwijderdOp.toISOString()],
+  ]);
+});

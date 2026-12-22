@@ -32,7 +32,7 @@ export function maakDossierOverzicht(inspecties: Inspectie[], afstappingen: Afst
       href: fotodossierHref(id), verwijderdOp: verwijderdOp?.toISOString(),
     }) : ({
       id, flow, gewijzigdOp, type: "Afstapping", naam: onderneming, details: formatteerDatum(afstappingsdatum),
-      href: `/afstapping/uitvoeren?id=${encodeURIComponent(id)}`,
+      href: `/afstapping/uitvoeren?id=${encodeURIComponent(id)}`, verwijderdOp: verwijderdOp?.toISOString(),
     })),
     ...rokenConcepten.map(({ id, flow, nummerplaat, gewijzigdOp }): Dossier => ({
       id, flow, gewijzigdOp, type: "105 - roken", naam: nummerplaat, details: "Leasingconcept",
