@@ -8,6 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
+import { draaiFotoPunt, gedraaideFotoMaat } from "@/lib/foto-rotatie";
+
 type FotoBron = {
   naam: string;
   url?: string;
@@ -94,10 +96,13 @@ export default function FotoAnnotatieEditor({
 }: FotoAnnotatieEditorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const afbeeldingRef = useRef<HTMLImageElement | null>(null);
+  const bronMaatRef = useRef({ breedte: 0, hoogte: 0 });
+  const kwartslagenRef = useRef(0);
   const pijlenRef = useRef<Pijl[]>([]);
   const actievePijlRef = useRef<Pijl | null>(null);
   const actievePointerRef = useRef<number | null>(null);
   const [pijlen, setPijlen] = useState<Pijl[]>([]);
+  const [kwartslagen, setKwartslagen] = useState(0);
   const [geladen, setGeladen] = useState(false);
   const [bezigMetOpslaan, setBezigMetOpslaan] = useState(false);
   const [fout, setFout] = useState("");
@@ -110,7 +115,12 @@ export default function FotoAnnotatieEditor({
     if (!canvas || !afbeelding || !context) return;
 
     context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(afbeelding, 0, 0, canvas.width, canvas.height);
+    const { breedte, hoogte } = bronMaatRef.current;
+    context.save();
+    context.translate(canvas.width / 2, canvas.height / 2);
+    context.rotate(kwartslagenRef.current * Math.PI / 2);
+    context.drawImage(afbeelding, -breedte / 2, -hoogte / 2, breedte, hoogte);
+    context.restore();
 
     const korteZijde = Math.min(canvas.width, canvas.height);
     pijlenRef.current.forEach((pijl) =>
@@ -165,6 +175,7 @@ export default function FotoAnnotatieEditor({
           1,
           Math.round(afbeelding.naturalHeight * schaal),
         );
+        bronMaatRef.current = { breedte: canvas.width, hoogte: canvas.height };
         afbeeldingRef.current = afbeelding;
         tekenCanvas();
         setGeladen(true);
@@ -218,7 +229,7 @@ export default function FotoAnnotatieEditor({
   }
 
   function startPijl(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (!geladen) return;
+    if (!geladen || bezigMetOpslaan) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     const begin = canvasPunt(event);
@@ -295,9 +306,31 @@ export default function FotoAnnotatieEditor({
     tekenCanvas();
   }
 
+  function draaiFoto(rechts: boolean) {
+    const canvas = canvasRef.current;
+    if (!canvas || !geladen || bezigMetOpslaan) return;
+    const breedte = canvas.width;
+    const hoogte = canvas.height;
+    actievePointerRef.current = null;
+    actievePijlRef.current = null;
+    kwartslagenRef.current = (kwartslagenRef.current + (rechts ? 1 : 3)) % 4;
+    setKwartslagen(kwartslagenRef.current);
+    const { breedte: bronBreedte, hoogte: bronHoogte } = bronMaatRef.current;
+    const maat = gedraaideFotoMaat(bronBreedte, bronHoogte, kwartslagenRef.current);
+    canvas.width = maat.breedte;
+    canvas.height = maat.hoogte;
+    const volgendePijlen = pijlenRef.current.map(({ begin, einde }) => ({
+      begin: draaiFotoPunt(begin, breedte, hoogte, rechts),
+      einde: draaiFotoPunt(einde, breedte, hoogte, rechts),
+    }));
+    pijlenRef.current = volgendePijlen;
+    setPijlen(volgendePijlen);
+    tekenCanvas();
+  }
+
   async function slaFotoOp() {
     const canvas = canvasRef.current;
-    if (!canvas || pijlenRef.current.length === 0) return;
+    if (!canvas || !geladen || (!pijlenRef.current.length && !kwartslagenRef.current) || bezigMetOpslaan) return;
 
     setBezigMetOpslaan(true);
     setFout("");
@@ -314,7 +347,7 @@ export default function FotoAnnotatieEditor({
         );
       });
       onOpslaan(
-        new File([blob], aangeduideBestandsnaam(foto.naam), {
+        new File([blob], pijlenRef.current.length ? aangeduideBestandsnaam(foto.naam) : `${foto.naam.replace(/\.[^.]+$/, "")}.jpg`, {
           type: "image/jpeg",
         }),
       );
@@ -339,7 +372,7 @@ export default function FotoAnnotatieEditor({
         <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
           <div className="min-w-0">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
-              Foto aanduiden
+              Foto bewerken
             </p>
             <h2
               id="foto-annotatie-titel"
@@ -348,7 +381,7 @@ export default function FotoAnnotatieEditor({
               {foto.naam}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Sleep van de staart naar het punt dat je wilt aanduiden.
+              Draai de foto of sleep op de foto om een pijl te tekenen.
             </p>
           </div>
 
@@ -370,11 +403,7 @@ export default function FotoAnnotatieEditor({
             </p>
           )}
 
-          {fout ? (
-            <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
-              {fout}
-            </p>
-          ) : (
+          {(!fout || geladen) && (
             <canvas
               ref={canvasRef}
               role="img"
@@ -391,8 +420,17 @@ export default function FotoAnnotatieEditor({
         </div>
 
         <footer className="border-t border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
+          {fout && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{fout}</p>}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap items-center gap-2">
+              <button type="button" disabled={!geladen || bezigMetOpslaan} onClick={() => draaiFoto(false)}
+                className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
+                <span aria-hidden="true">↶ </span>Links draaien
+              </button>
+              <button type="button" disabled={!geladen || bezigMetOpslaan} onClick={() => draaiFoto(true)}
+                className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40">
+                <span aria-hidden="true">↷ </span>Rechts draaien
+              </button>
               <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
                 <span className="h-3 w-3 rounded-full border-2 border-white bg-[#ef233c] shadow" />
                 Rode pijl met witte rand
@@ -427,10 +465,10 @@ export default function FotoAnnotatieEditor({
               <button
                 type="button"
                 onClick={() => void slaFotoOp()}
-                disabled={pijlen.length === 0 || bezigMetOpslaan || !geladen}
+                disabled={(!pijlen.length && !kwartslagen) || bezigMetOpslaan || !geladen}
                 className="min-h-11 rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-400"
               >
-                {bezigMetOpslaan ? "Foto verwerken…" : "Aanduiding opslaan"}
+                {bezigMetOpslaan ? "Foto verwerken…" : "Foto toepassen"}
               </button>
             </div>
           </div>

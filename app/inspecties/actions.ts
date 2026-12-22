@@ -9,6 +9,7 @@ import {
   type InbreukType,
 } from "@/bibliotheek";
 import { vereisGebruiker } from "@/lib/auth";
+import { geldigeFotoPositie } from "@/lib/inspectie-fotos";
 import {
   MAX_FOTOS_PER_INBREUK,
   MAX_FOTOS_PER_OPMERKING,
@@ -53,6 +54,7 @@ export type OpgeslagenInbreukInput = {
   betrokkenVoorwerpCode: string;
   soortLetselCode: string;
   bewaardeFotoIds: string[];
+  bewaardeFotoPosities?: number[];
 };
 
 export type OngevalsgegevensInput = {
@@ -133,7 +135,18 @@ export type AndereOpmerkingInput = {
   id: string;
   tekst: string;
   bewaardeFotoIds: string[];
+  bewaardeFotoPosities?: number[];
 };
+
+function fotoPositieRijen(groep: { id: string; bewaardeFotoIds: string[]; bewaardeFotoPosities?: number[] }, maximum: number) {
+  const posities = groep.bewaardeFotoPosities;
+  if (posities === undefined) return [];
+  if (!Array.isArray(posities) || posities.length !== groep.bewaardeFotoIds.length ||
+    !posities.every((positie) => geldigeFotoPositie(positie, maximum)) || new Set(posities).size !== posities.length) {
+    throw new Error("De fotovolgorde is ongeldig. Open de inspectie opnieuw.");
+  }
+  return groep.bewaardeFotoIds.map((id, index) => Prisma.sql`(${groep.id}::text, ${id}::text, ${posities[index]}::int)`);
+}
 
 function controleerEaoCode(
   categorie: EaoCodeCategorie,
@@ -242,9 +255,8 @@ function normaliseerAndereOpmerkingen(
     .map((opmerking) => ({
       id: opmerking.id.trim(),
       tekst: opmerking.tekst.trim(),
-      bewaardeFotoIds: Array.from(
-        new Set(opmerking.bewaardeFotoIds),
-      ),
+      bewaardeFotoIds: opmerking.bewaardeFotoIds,
+      bewaardeFotoPosities: opmerking.bewaardeFotoPosities,
     }))
     .filter((opmerking) => Boolean(opmerking.tekst))
     .map((opmerking) => {
@@ -256,7 +268,8 @@ function normaliseerAndereOpmerkingen(
 
       if (
         opmerking.bewaardeFotoIds.length >
-        MAX_FOTOS_PER_OPMERKING
+        MAX_FOTOS_PER_OPMERKING ||
+        new Set(opmerking.bewaardeFotoIds).size !== opmerking.bewaardeFotoIds.length
       ) {
         throw new Error(
           `Je kunt maximaal ${MAX_FOTOS_PER_OPMERKING} foto’s aan één andere opmerking koppelen.`,
@@ -439,7 +452,7 @@ export async function bewaarInspectie(
 ) {
   const gebruiker = await vereisGebruiker();
   const inspectie = await prisma.inspectie.findFirst({
-    where: { id: inspectieId, gebruikerId: gebruiker.id },
+    where: { id: inspectieId, gebruikerId: gebruiker.id, status: { not: "VERWIJDERD" } },
     select: { id: true },
   });
 
@@ -475,6 +488,8 @@ export async function bewaarInspectie(
     normaliseerAndereOpmerkingen(
       andereOpmerkingen,
     );
+  const inbreukFotoPosities = inbreuken.flatMap((inbreuk) => fotoPositieRijen(inbreuk, MAX_FOTOS_PER_INBREUK));
+  const opmerkingFotoPosities = genormaliseerdeAndereOpmerkingen.flatMap((opmerking) => fotoPositieRijen(opmerking, MAX_FOTOS_PER_OPMERKING));
 
   if (
     tweedeOngeval.ernstigArbeidsongeval &&
@@ -619,6 +634,17 @@ export async function bewaarInspectie(
       });
     }
 
+    if (inbreukFotoPosities.length) {
+      await transactie.$executeRaw`
+        UPDATE "InspectieFoto" AS foto
+        SET "volgorde" = positie.nr
+        FROM (VALUES ${Prisma.join(inbreukFotoPosities)}) AS positie(groep, id, nr), "InspectieInbreuk" AS inbreuk
+        WHERE foto.id = positie.id AND foto."inspectieInbreukId" = positie.groep
+          AND inbreuk.id = positie.groep AND inbreuk."inspectieId" = ${inspectieId}
+          AND foto."volgorde" IS DISTINCT FROM positie.nr
+      `;
+    }
+
     await transactie.inspectie.update({
       where: { id: inspectieId },
       data: {
@@ -680,6 +706,16 @@ export async function bewaarInspectie(
       genormaliseerdeAndereOpmerkingen.map(
         (opmerking) => opmerking.id,
       );
+
+    if (opmerkingFotoPosities.length) {
+      await transactie.$executeRaw`
+        UPDATE "AndereOpmerkingFoto" AS foto
+        SET "volgorde" = positie.nr
+        FROM (VALUES ${Prisma.join(opmerkingFotoPosities)}) AS positie(groep, id, nr)
+        WHERE foto.id = positie.id AND foto."opmerkingId" = positie.groep AND foto."inspectieId" = ${inspectieId}
+          AND foto."volgorde" IS DISTINCT FROM positie.nr
+      `;
+    }
 
     if (opmerkingIds.length === 0) {
       await transactie.andereOpmerkingFoto.deleteMany({

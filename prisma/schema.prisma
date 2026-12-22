@@ -91,6 +91,7 @@ model AfstappingFoto {
   omschrijving String
   markeringen  Json                    @default("[]")
   pijlen       Json                    @default("[]")
+  rotatie      Int                     @default(0)
   mimeType     String
   data         Bytes
 
@@ -150,6 +151,7 @@ model AndereOpmerkingFoto {
   inspectieId  String
   inspectie    Inspectie @relation(fields: [inspectieId], references: [id], onDelete: Cascade)
   aangemaaktOp DateTime  @default(now())
+  volgorde     Int?
 
   @@index([inspectieId, opmerkingId])
 }
@@ -192,6 +194,7 @@ model InspectieFoto {
   inspectieInbreukId String
   inspectieInbreuk   InspectieInbreuk @relation(fields: [inspectieInbreukId], references: [id], onDelete: Cascade)
   aangemaaktOp       DateTime         @default(now())
+  volgorde           Int?
 
   @@index([inspectieInbreukId])
 }

@@ -360,10 +360,10 @@ export default function AfstappingClient({ afstapping, initielePersonen, initiel
         onWijzigBijschrift={(id, omschrijving) =>
           setFotos((huidig) => huidig.map((foto) => foto.id === id ? { ...foto, omschrijving } : foto))
         }
-        onWijzigMarkeringen={(id, markeringen, pijlen) => {
+        onWijzigMarkeringen={(id, markeringen, pijlen, rotatie) => {
           setMelding("");
           setFout("");
-          setFotos((huidig) => huidig.map((foto) => foto.id === id ? { ...foto, markeringen, pijlen } : foto));
+          setFotos((huidig) => huidig.map((foto) => foto.id === id ? { ...foto, markeringen, pijlen, rotatie } : foto));
         }}
         onVerwijderFoto={verwijderFoto}
         onVerplaatsFoto={verplaatsFoto}

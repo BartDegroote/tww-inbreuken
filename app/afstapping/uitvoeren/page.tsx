@@ -4,6 +4,7 @@ import AppBalk from "@/app/componenten/AppBalk";
 import { arbeidsauditoraatNaamopties, isArbeidsauditoraatAfdeling } from "@/lib/afstapping-arbeidsauditoraat";
 import { leesAfstappingDocumenten } from "@/lib/afstapping-documenten";
 import { leesFotoMarkeringen, leesFotoPijlen } from "@/lib/afstapping-fotos";
+import { geldigeFotoRotatie } from "@/lib/foto-rotatie";
 import { leesOmgevingscheck } from "@/lib/afstapping-omgeving";
 import { leesAfstappingOndernemingen } from "@/lib/afstapping-ondernemingen";
 import { leesAfstappingPersonen } from "@/lib/afstapping-personen";
@@ -29,7 +30,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
       where: { id, gebruikerId: gebruiker.id, verwijderdOp: null, losFotodossier: false },
       include: {
         fotos: {
-          select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },
+          select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true, rotatie: true },
           orderBy: { volgorde: "asc" },
         },
       },
@@ -80,7 +81,7 @@ export default async function AfstappingUitvoerenPagina({ searchParams }: Props)
               naam: afstapping.arbeidsauditoraatNaam ?? "",
             },
           }}
-          initieleFotos={afstapping.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [], pijlen: leesFotoPijlen(foto.pijlen) ?? [] }))}
+          initieleFotos={afstapping.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [], pijlen: leesFotoPijlen(foto.pijlen) ?? [], rotatie: geldigeFotoRotatie(foto.rotatie) ? foto.rotatie : 0 }))}
           heeftSlachtofferRrn={Boolean(afstapping.slachtofferRrnVersleuteld)}
           rrnOpslagIngeschakeld={rrnOpslagBeschikbaar()}
           initieelSlachtoffer={{

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, t
 import {
   FOTO_LETTERS, isFotoLetter, leesFotoPijl, MAX_FOTO_PIJLEN, type FotoLetter, type FotoMarkering, type FotoPijl, type FotoPunt,
 } from "@/lib/afstapping-fotos";
+import { draaiFotoPunt, gedraaideFotoMaat, type FotoRotatie } from "@/lib/foto-rotatie";
 
 type Afmeting = { breedte: number; hoogte: number };
 type Props = {
@@ -12,6 +13,7 @@ type Props = {
   titel: string;
   markeringen: FotoMarkering[];
   pijlen: FotoPijl[];
+  rotatie?: FotoRotatie;
 };
 
 function markerGrootte({ breedte, hoogte }: Afmeting) {
@@ -54,13 +56,15 @@ function PijlBeeld({ pijl, afmeting }: { pijl: FotoPijl; afmeting: Afmeting }) {
   );
 }
 
-export function FotoBeeld({ url, titel, markeringen, pijlen, editor }: Props & {
+export function FotoBeeld({ url, titel, markeringen, pijlen, rotatie = 0, editor }: Props & {
   editor?: { actief: boolean; geselecteerd: FotoLetter | null; voorlopigePijl: FotoPijl | null; interactie: SvgInteractie };
 }) {
-  const [afmeting, setAfmeting] = useState<Afmeting | null>(null);
+  const [bronMaat, setBronMaat] = useState<Afmeting | null>(null);
+  const afmeting = bronMaat && gedraaideFotoMaat(bronMaat.breedte, bronMaat.hoogte, rotatie);
+  const gedraaid = rotatie % 2 !== 0;
 
   return (
-    <span className={`relative block w-full overflow-hidden rounded-lg bg-slate-100 ${editor ? "h-[min(54dvh,34rem)]" : "aspect-[4/3]"}`}>
+    <span className={`relative block w-full overflow-hidden rounded-lg bg-slate-100 [container-type:size] ${editor ? "h-[min(54dvh,34rem)]" : "aspect-[4/3]"}`}>
       {/* Private foto's vereisen de sessiecookie en blijven buiten de afbeeldingscache. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -69,8 +73,10 @@ export function FotoBeeld({ url, titel, markeringen, pijlen, editor }: Props & {
         loading={editor ? "eager" : "lazy"}
         decoding="async"
         draggable={false}
-        onLoad={({ currentTarget: foto }) => setAfmeting({ breedte: foto.naturalWidth, hoogte: foto.naturalHeight })}
-        className="absolute inset-0 h-full w-full object-contain"
+        onLoad={({ currentTarget: foto }) => setBronMaat({ breedte: foto.naturalWidth, hoogte: foto.naturalHeight })}
+        className="absolute left-1/2 top-1/2 object-contain"
+        style={{ width: gedraaid ? "100cqh" : "100%", height: gedraaid ? "100cqw" : "100%",
+          maxWidth: "none", transform: `translate(-50%, -50%) rotate(${rotatie * 90}deg)` }}
       />
       {afmeting && (editor || markeringen.length > 0 || pijlen.length > 0) && (
         <svg
@@ -107,14 +113,15 @@ function afmetingen(svg: SVGSVGElement): Afmeting {
   return { breedte: width, hoogte: height };
 }
 
-export default function FotoMarkeren({ url, titel, markeringen, pijlen, onToepassen, onSluiten }: Props & {
-  onToepassen: (markeringen: FotoMarkering[], pijlen: FotoPijl[]) => void;
+export default function FotoMarkeren({ url, titel, markeringen, pijlen, rotatie = 0, onToepassen, onSluiten }: Props & {
+  onToepassen: (markeringen: FotoMarkering[], pijlen: FotoPijl[], rotatie: FotoRotatie) => void;
   onSluiten: () => void;
 }) {
   const [concept, setConcept] = useState(markeringen);
   const [gereedschap, setGereedschap] = useState<FotoLetter | "PIJL">("PIJL");
   const geselecteerd = gereedschap === "PIJL" ? null : gereedschap;
   const [conceptPijlen, setConceptPijlen] = useState(pijlen);
+  const [conceptRotatie, setConceptRotatie] = useState(rotatie);
   const [voorlopigePijl, setVoorlopigePijl] = useState<FotoPijl | null>(null);
   const dialoog = useRef<HTMLDialogElement>(null);
   const slepen = useRef<({ letter: FotoLetter; pointerId: number } | { begin: FotoPunt; pointerId: number }) | null>(null);
@@ -196,6 +203,13 @@ export default function FotoMarkeren({ url, titel, markeringen, pijlen, onToepas
     setVoorlopigePijl(null);
   }
 
+  function draai(rechts: boolean) {
+    annuleerSlepen();
+    const punt = (waarde: FotoPunt) => draaiFotoPunt(waarde, 1, 1, rechts);
+    setConceptRotatie((huidig) => ((huidig + (rechts ? 1 : 3)) % 4) as FotoRotatie);
+    setConcept((huidig) => huidig.map((marker) => ({ letter: marker.letter, ...punt(marker) })));
+    setConceptPijlen((huidig) => huidig.map(({ begin, einde }) => ({ begin: punt(begin), einde: punt(einde) })));
+  }
   function toetsenbordPlaats(event: KeyboardEvent<SVGSVGElement>) {
     const richtingen: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const richting = richtingen[event.key];
@@ -232,7 +246,7 @@ export default function FotoMarkeren({ url, titel, markeringen, pijlen, onToepas
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 id="foto-markeren-titel" className="text-lg font-bold">{titel} markeren</h2>
+          <h2 id="foto-markeren-titel" className="text-lg font-bold">{titel} bewerken</h2>
           <p className="mt-1 text-sm text-slate-600">{gereedschap === "PIJL"
             ? conceptPijlen.length >= MAX_FOTO_PIJLEN ? "Maximum aantal pijlen bereikt. Wis eerst een pijl om er een toe te voegen." : "Sleep van de staart naar het punt dat je wilt aanduiden."
             : "Kies een letter en tik op de foto. Versleep een kader om het te verplaatsen."}</p>
@@ -259,7 +273,7 @@ export default function FotoMarkeren({ url, titel, markeringen, pijlen, onToepas
         )}
       </div>
       <p className="sr-only">Met het toetsenbord: kies een gereedschap, ga met Tab naar de foto, plaats met Enter en verplaats met de pijltjestoetsen. Houd Alt ingedrukt om het beginpunt van een pijl te verplaatsen.</p>
-      <FotoBeeld url={url} titel={titel} markeringen={concept} pijlen={conceptPijlen} editor={{ actief: true, geselecteerd, voorlopigePijl, interactie: {
+      <FotoBeeld url={url} titel={titel} markeringen={concept} pijlen={conceptPijlen} rotatie={conceptRotatie} editor={{ actief: true, geselecteerd, voorlopigePijl, interactie: {
         onPointerDown: startSlepen,
         onPointerMove: verplaats,
         onPointerUp: voltooiSlepen,
@@ -269,12 +283,14 @@ export default function FotoMarkeren({ url, titel, markeringen, pijlen, onToepas
       } }} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => draai(false)} className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold">↶ Links draaien</button>
+          <button type="button" onClick={() => draai(true)} className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold">↷ Rechts draaien</button>
           <button type="button" disabled={!conceptPijlen.length} onClick={() => setConceptPijlen((huidig) => huidig.slice(0, -1))} className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold disabled:opacity-40">Ongedaan maken</button>
           <button type="button" disabled={!conceptPijlen.length} onClick={() => setConceptPijlen([])} className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold disabled:opacity-40">Pijlen wissen</button>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onSluiten} className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold">Annuleren</button>
-          <button type="button" onClick={() => onToepassen([...concept].sort((a, b) => a.letter.localeCompare(b.letter)), conceptPijlen)} className="min-h-11 rounded-lg bg-blue-700 px-4 text-sm font-bold text-white hover:bg-blue-800">Markeringen toepassen</button>
+          <button type="button" onClick={() => onToepassen([...concept].sort((a, b) => a.letter.localeCompare(b.letter)), conceptPijlen, conceptRotatie)} className="min-h-11 rounded-lg bg-blue-700 px-4 text-sm font-bold text-white hover:bg-blue-800">Foto toepassen</button>
         </div>
       </div>
     </dialog>

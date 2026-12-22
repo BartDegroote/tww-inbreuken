@@ -179,6 +179,28 @@ test("Na verslepen volgen de fotobijlagen de gekozen volgorde", async () => {
   assert.ok(liggend.getWidth() > liggend.getHeight());
 });
 
+test("Een kwartslag wisselt de bladstand in beide PDF-exports zonder het fotobestand te veranderen", async (t) => {
+  const origineel = PDFPage.prototype.drawImage;
+  const tekenBeeld = t.mock.method(PDFPage.prototype, "drawImage", function (this: PDFPage, ...args: Parameters<typeof origineel>) {
+    return origineel.apply(this, args);
+  });
+  const fotos = [{ ...foto(1), rotatie: 1 as const }, { ...foto(2), rotatie: 3 as const }];
+  const dossier = await maakFotodossierPdfBuffer(bron, start.basis, fotos);
+  const beelden = tekenBeeld.mock.calls.map(({ arguments: [beeld, plaats] }) => ({ beeld, plaats }));
+  assert.equal(beelden[0].beeld.width, 960);
+  assert.equal(beelden[0].beeld.height, 540);
+  assert.equal(beelden[0].plaats?.rotate?.angle, -90);
+  assert.equal(beelden[1].plaats?.rotate?.angle, -270);
+  const afstapping = await maakAfstappingPdfBuffer(hoofding, bron, { ...start, fotos });
+  for (const bytes of [dossier, afstapping]) {
+    const pdf = await PDFDocument.load(bytes);
+    const [staand, liggend] = pdf.getPages().slice(-2);
+    assert.ok(staand.getWidth() < staand.getHeight());
+    assert.ok(liggend.getWidth() > liggend.getHeight());
+  }
+  if (process.env.TWW_GEDRAAIDE_FOTOS_TESTUITVOER) await writeFile(process.env.TWW_GEDRAAIDE_FOTOS_TESTUITVOER, dossier);
+});
+
 test("Een los fotodossier bevat alleen de fotopagina’s en gebruikt dezelfde beeldposities als Afstapping", async (t) => {
   const origineel = PDFPage.prototype.drawImage;
   const tekenBeeld = t.mock.method(PDFPage.prototype, "drawImage", function (this: PDFPage, ...args: Parameters<typeof origineel>) {

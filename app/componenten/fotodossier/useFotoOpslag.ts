@@ -5,7 +5,7 @@ import { uploadAfstappingFoto } from "@/app/afstapping/uitvoeren/upload-foto";
 import { afstappingFotoUrl, ARBEIDSMIDDEL_FOTOS, type AfstappingFoto, type AfstappingFotoWijziging, type FotoConcept } from "@/lib/afstapping-fotos";
 
 function metaSleutel(foto: AfstappingFoto) {
-  return JSON.stringify([foto.omschrijving.trim(), foto.markeringen, foto.pijlen]);
+  return JSON.stringify([foto.omschrijving.trim(), foto.markeringen, foto.pijlen, foto.rotatie ?? 0]);
 }
 
 export function laadFotoConcepten(dossierId: string, fotos: AfstappingFoto[]): FotoConcept[] {
@@ -21,8 +21,8 @@ export function useFotoOpslag(initieleFotos: AfstappingFoto[], setFotos: Dispatc
 
   function planMetadata(fotos: FotoConcept[]) {
     const aangepast = fotos.filter((foto) => !foto.bestand && bewaardeMeta.current?.get(foto.id) !== metaSleutel(foto));
-    const wijzigingen: AfstappingFotoWijziging[] = aangepast.map(({ id, categorie, omschrijving, markeringen, pijlen }) => ({
-      id, ...(categorie === "DOSSIER" && { omschrijving: omschrijving.trim() }), markeringen, pijlen,
+    const wijzigingen: AfstappingFotoWijziging[] = aangepast.map(({ id, categorie, omschrijving, markeringen, pijlen, rotatie }) => ({
+      id, ...(categorie === "DOSSIER" && { omschrijving: omschrijving.trim() }), markeringen, pijlen, rotatie,
     }));
     const teVerwijderen = [...verwijderdeIds.current];
     return { wijzigingen, teVerwijderen, bevestig() {

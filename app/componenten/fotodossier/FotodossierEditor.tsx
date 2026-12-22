@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import { bijschriftVeldId, MAX_DOSSIERFOTOS, MAX_FOTO_OMSCHRIJVING, type FotoConcept, type FotoMarkering, type FotoPijl } from "@/lib/afstapping-fotos";
 import { FotoAfbeelding, FotoDialoog, FotoDossierHoofding, FotoKiezen, VerwijderFoto } from "./FotoBediening";
 import { useFotoSlepen } from "./useFotoSlepen";
+import type { FotoRotatie } from "@/lib/foto-rotatie";
 
 export type FotodossierEditorProps = {
   adres: string;
@@ -12,7 +13,7 @@ export type FotodossierEditorProps = {
   kanFotosToevoegen: boolean;
   onVoegFotosToe: (bestanden: File[]) => void;
   onWijzigBijschrift: (id: string, omschrijving: string) => void;
-  onWijzigMarkeringen: (id: string, markeringen: FotoMarkering[], pijlen: FotoPijl[]) => void;
+  onWijzigMarkeringen: (id: string, markeringen: FotoMarkering[], pijlen: FotoPijl[], rotatie: FotoRotatie) => void;
   onVerwijderFoto: (id: string) => void;
   onVerplaatsFoto: (fotoId: string, doelId: string) => void;
   bewaarHint?: string;
@@ -179,8 +180,8 @@ export default function FotodossierEditor({ adres, fotos: dossierfotos, kanFotos
           foto={fotoInEditor}
           titel={teMarkeren.titel}
           onSluiten={() => setTeMarkeren(null)}
-          onToepassen={(markeringen, pijlen) => {
-            onWijzigMarkeringen(fotoInEditor.id, markeringen, pijlen);
+          onToepassen={(markeringen, pijlen, rotatie) => {
+            onWijzigMarkeringen(fotoInEditor.id, markeringen, pijlen, rotatie);
             setTeMarkeren(null);
           }}
         />

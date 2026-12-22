@@ -77,7 +77,7 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
     setFotos((huidig) => huidig.filter((item) => item.id !== id));
   }
 
-  function wijzigFoto(id: string, wijziging: Partial<Pick<FotoConcept, "omschrijving" | "markeringen" | "pijlen">>) {
+  function wijzigFoto(id: string, wijziging: Partial<Pick<FotoConcept, "omschrijving" | "markeringen" | "pijlen" | "rotatie">>) {
     if (actieBezig.current) return;
     wijzigInvoer();
     setFotos((huidig) => huidig.map((foto) => foto.id === id ? { ...foto, ...wijziging } : foto));
@@ -231,7 +231,7 @@ export default function FotodossierFormulier({ dossierId, initieleBasis, initiel
               <FotodossierEditor adres={basis.adres} fotos={fotos} kanFotosToevoegen={!bezig}
                 onVoegFotosToe={voegFotosToe} onVerwijderFoto={verwijderFoto}
                 onWijzigBijschrift={(id, omschrijving) => wijzigFoto(id, { omschrijving })}
-                onWijzigMarkeringen={(id, markeringen, pijlen) => wijzigFoto(id, { markeringen, pijlen })}
+                onWijzigMarkeringen={(id, markeringen, pijlen, rotatie) => wijzigFoto(id, { markeringen, pijlen, rotatie })}
                 onVerplaatsFoto={(fotoId, doelId) => {
                   if (actieBezig.current) return;
                   wijzigInvoer();

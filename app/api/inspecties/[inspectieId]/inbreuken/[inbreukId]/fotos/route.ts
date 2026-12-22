@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { huidigeGebruiker } from "@/lib/auth";
+import { leesInspectieFotoUpload } from "@/lib/inspectie-fotos";
 import { MAX_FOTOS_PER_INBREUK } from "@/lib/inspectie-limieten";
 import { prisma } from "@/lib/prisma";
 
@@ -25,7 +26,7 @@ export async function POST(request: Request, context: RouteContext) {
     where: {
       id: inbreukId,
       inspectieId,
-      inspectie: { gebruikerId: gebruiker.id },
+      inspectie: { gebruikerId: gebruiker.id, status: { not: "VERWIJDERD" } },
     },
     select: {
       id: true,
@@ -39,10 +40,10 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ fout: "Inbreuk niet gevonden." }, { status: 404 });
   }
 
-  if (
-    inbreuk._count.fotos >=
-    MAX_FOTOS_PER_INBREUK
-  ) {
+  const formData = await request.formData();
+  const upload = leesInspectieFotoUpload(formData, MAX_FOTOS_PER_INBREUK);
+  if (!upload) return NextResponse.json({ fout: "Ongeldige foto of fotovolgorde." }, { status: 400 });
+  if (!upload.fotoId && inbreuk._count.fotos >= MAX_FOTOS_PER_INBREUK) {
     return NextResponse.json(
       {
         fout: `Je kunt maximaal ${MAX_FOTOS_PER_INBREUK} foto’s aan één inbreuk koppelen.`,
@@ -51,7 +52,6 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
-  const formData = await request.formData();
   const bestand = formData.get("foto");
 
   if (!(bestand instanceof File) || !bestand.type.startsWith("image/")) {
@@ -65,13 +65,25 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
+  const data = {
+    naam: bestand.name.slice(0, 240),
+    mimeType: bestand.type,
+    data: new Uint8Array(await bestand.arrayBuffer()),
+    ...(upload.volgorde !== undefined && { volgorde: upload.volgorde }),
+  };
+  if (upload.fotoId) {
+    const resultaat = await prisma.inspectieFoto.updateMany({
+      where: {
+        id: upload.fotoId, inspectieInbreukId: inbreukId,
+        inspectieInbreuk: { inspectieId, inspectie: { gebruikerId: gebruiker.id, status: { not: "VERWIJDERD" } } },
+      },
+      data,
+    });
+    if (!resultaat.count) return NextResponse.json({ fout: "Foto niet gevonden." }, { status: 404 });
+    return NextResponse.json({ id: upload.fotoId, naam: data.naam, url: `/api/fotos/${upload.fotoId}` });
+  }
   const foto = await prisma.inspectieFoto.create({
-    data: {
-      naam: bestand.name.slice(0, 240),
-      mimeType: bestand.type,
-      data: new Uint8Array(await bestand.arrayBuffer()),
-      inspectieInbreukId: inbreukId,
-    },
+    data: { ...data, inspectieInbreukId: inbreukId },
     select: { id: true, naam: true },
   });
 

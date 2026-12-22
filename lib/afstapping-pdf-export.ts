@@ -1,4 +1,4 @@
-import { LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { degrees, LineCapStyle, PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 
 import type { AfstappingAanvulling, AfstappingOpmerking, Slachtoffergegevens } from "@/app/afstapping/actions";
 import { labelArbeidsauditoraat, valideerArbeidsauditoraat } from "@/lib/afstapping-arbeidsauditoraat";
@@ -8,6 +8,7 @@ import { ANDERE_HOEDANIGHEDEN } from "@/lib/afstapping-ondernemingen";
 import { formatteerNaamVoorAfstappingExport, type AfstappingPersoon } from "@/lib/afstapping-personen";
 import { formatteerKboNummer } from "@/lib/kbo-nummer";
 import { haalIngebedLettertypeOp } from "@/lib/roken-pdf-export";
+import { fotoPdfPlaats, gedraaideFotoMaat, type FotoRotatie } from "./foto-rotatie";
 
 export const AFSTAPPING_PRODUCTNUMMER = "516";
 export const AFSTAPPING_PDF_HOOFDING_PAD = "/sjablonen/516-afstapping-hoofding.png";
@@ -32,12 +33,14 @@ export type ExportFoto = {
   omschrijving: string;
   markeringen: FotoMarkering[];
   pijlen: FotoPijl[];
+  rotatie?: FotoRotatie;
   laadBeeld: () => Promise<{ data: Uint8Array; type: "jpg" | "png" }>;
 };
 type FotoBlad = {
   foto: ExportFoto;
   titel: string;
   beeld: PDFImage;
+  maat: { breedte: number; hoogte: number };
   liggend: boolean;
   bijschrift: PdfTekstregel[];
 };
@@ -226,12 +229,13 @@ async function voegFotopaginasToe(
     onFoto?.(index + 1, fotos.length);
     const { data, type } = await foto.laadBeeld();
     const beeld = type === "png" ? await pdf.embedPng(data) : await pdf.embedJpg(data);
-    const liggend = beeld.width > beeld.height;
+    const maat = gedraaideFotoMaat(beeld.width, beeld.height, foto.rotatie ?? 0);
+    const liggend = maat.breedte > maat.hoogte;
     const bijschrift = bijschriftRegels(foto.categorie === "DOSSIER" ? foto.omschrijving : "", normaal, liggend);
     const richting = liggend ? "liggend" : "staand";
     maximaleRegels[richting] = Math.max(maximaleRegels[richting], bijschrift.length);
     fotobladen.push({
-      foto, beeld, liggend, bijschrift,
+      foto, beeld, maat, liggend, bijschrift,
       titel: foto.categorie === "DOSSIER" ? `Foto ${index + 1}` : ARBEIDSMIDDEL_FOTOS[foto.categorie],
     });
   }
@@ -250,17 +254,17 @@ async function voegFotopaginasToe(
 
   const indelingen = fotobladen.map(({ liggend }, index) => fotobladIndeling(liggend, index === 0));
   const fotoLangeZijde = { staand: Number.POSITIVE_INFINITY, liggend: Number.POSITIVE_INFINITY };
-  for (const [index, { beeld, liggend, titel }] of fotobladen.entries()) {
+  for (const [index, { maat, liggend, titel }] of fotobladen.entries()) {
     const richting = liggend ? "liggend" : "staand";
     const { inhoudW, fotoRuimte } = indelingen[index];
     if (fotoRuimte <= 0) throw new Error(`${titel}: de foto-omschrijving is te lang voor één A4-blad.`);
     const maximaal = liggend
-      ? Math.min(inhoudW, fotoRuimte * beeld.width / beeld.height)
-      : Math.min(fotoRuimte, inhoudW * beeld.height / beeld.width);
+      ? Math.min(inhoudW, fotoRuimte * maat.breedte / maat.hoogte)
+      : Math.min(fotoRuimte, inhoudW * maat.hoogte / maat.breedte);
     fotoLangeZijde[richting] = Math.min(fotoLangeZijde[richting], maximaal);
   }
 
-  for (const [index, { foto, beeld, liggend, titel, bijschrift }] of fotobladen.entries()) {
+  for (const [index, { foto, beeld, maat, liggend, titel, bijschrift }] of fotobladen.entries()) {
     const richting = liggend ? "liggend" : "staand";
     const { bladW, bladH, inhoudW, regelsLocatie, kopY, titelY, fotoOnder, fotoRuimte } = indelingen[index];
     const blad = pdf.addPage([bladW, bladH]);
@@ -275,12 +279,13 @@ async function voegFotopaginasToe(
     blad.drawText(titel, { x: FOTO_MARGE, y: titelY, size: 11, font: vet, color: INKT });
     // Maak de breedte van liggende en de hoogte van staande foto's
     // onderling gelijk, zonder zichtbare beeldinformatie bij te snijden.
-    const schaal = fotoLangeZijde[richting] / (liggend ? beeld.width : beeld.height);
-    const breedte = beeld.width * schaal;
-    const hoogte = beeld.height * schaal;
+    const schaal = fotoLangeZijde[richting] / (liggend ? maat.breedte : maat.hoogte);
+    const breedte = maat.breedte * schaal;
+    const hoogte = maat.hoogte * schaal;
     const x = FOTO_MARGE + (inhoudW - breedte) / 2;
     const y = fotoOnder + (fotoRuimte - hoogte) / 2;
-    blad.drawImage(beeld, { x, y, width: breedte, height: hoogte });
+    const { hoek, ...plaats } = fotoPdfPlaats(x, y, breedte, hoogte, foto.rotatie ?? 0);
+    blad.drawImage(beeld, { ...plaats, rotate: degrees(hoek) });
     tekenAanduidingen(blad, foto, { x, y, breedte, hoogte }, vet);
     for (const [index, regel] of bijschrift.entries()) {
       tekenTekstregel(blad, regel, {

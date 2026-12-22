@@ -62,6 +62,15 @@ test("Een fotoconcept kan al worden bewaard zonder locatie of bijschrift", () =>
   assert.match(kaart.details, /5 foto’s$/);
 });
 
+test("Een draaiing wordt afzonderlijk opgeslagen en ongeldige kwartslagen worden geweigerd", async () => {
+  const { transactie, acties } = opslag(true, false);
+  const fotoOpslag = normaliseerFotoOpslag([{ ...wijziging, rotatie: 3 }], [], true);
+  assert.ok(fotoOpslag);
+  assert.equal(await schrijfLosFotodossier(transactie, { id, gebruikerId: "eigenaar", aanmaken: false, basis, fotoOpslag }), true);
+  assert.equal((acties[1].args as { data: { rotatie: number } }).data.rotatie, 3);
+  assert.equal(normaliseerFotoOpslag([{ ...wijziging, rotatie: 4 }], [], true), null);
+});
+
 test("De zichtbare volgorde gaat voor; onbekende bewaarde foto’s blijven achteraan in hun eigen volgorde", () => {
   const bewaard = [{ id: "extra-a" }, { id: fotoId }, { id: "extra-b" }, { id: verwijderdId }];
   const extra = [bewaard[0], bewaard[2]];

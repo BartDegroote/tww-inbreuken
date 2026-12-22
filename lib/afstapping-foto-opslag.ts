@@ -1,5 +1,6 @@
 import type { Prisma } from "@/app/generated/prisma/client";
 import { FOTO_ID_PATROON, leesFotoMarkeringen, leesFotoPijlen, MAX_DOSSIERFOTOS, MAX_FOTO_OMSCHRIJVING } from "./afstapping-fotos";
+import { geldigeFotoRotatie } from "./foto-rotatie";
 
 export function normaliseerFotoOpslag(wijzigingen: unknown, verwijderdeIds: unknown, alleenDossier = false, leegBijschriftToegestaan = false) {
   const maximum = MAX_DOSSIERFOTOS + (alleenDossier ? 0 : 2);
@@ -21,8 +22,9 @@ export function normaliseerFotoOpslag(wijzigingen: unknown, verwijderdeIds: unkn
       ((!omschrijving && !leegBijschriftToegestaan) || omschrijving.length > MAX_FOTO_OMSCHRIJVING)) return null;
     const markeringen = leesFotoMarkeringen(waarde.markeringen);
     const pijlen = waarde.pijlen === undefined ? undefined : leesFotoPijlen(waarde.pijlen);
-    if (!markeringen || pijlen === null) return null;
-    fotogegevens.push({ id: waarde.id, omschrijving, markeringen, pijlen });
+    const rotatie = waarde.rotatie;
+    if (!markeringen || pijlen === null || (rotatie !== undefined && !geldigeFotoRotatie(rotatie))) return null;
+    fotogegevens.push({ id: waarde.id, omschrijving, markeringen, pijlen, rotatie });
   }
   return { fotogegevens, verwijderdeIds };
 }
@@ -37,10 +39,10 @@ export async function schrijfFotoOpslag(
       where: { afstappingId, id: { in: verwijderdeIds }, ...(alleenDossier && { categorie: "DOSSIER" }) },
     });
   }
-  await Promise.all(fotogegevens.map(({ id, omschrijving, markeringen, pijlen }) =>
+  await Promise.all(fotogegevens.map(({ id, omschrijving, markeringen, pijlen, rotatie }) =>
     transactie.afstappingFoto.updateMany({
       where: { id, afstappingId, ...((alleenDossier || omschrijving !== undefined) && { categorie: "DOSSIER" }) },
-      data: { omschrijving, markeringen, ...(pijlen !== undefined && { pijlen }) },
+      data: { omschrijving, markeringen, ...(pijlen !== undefined && { pijlen }), ...(rotatie !== undefined && { rotatie }) },
     }),
   ));
 }

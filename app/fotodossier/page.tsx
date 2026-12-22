@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { FOTO_ID_PATROON, leesFotoMarkeringen, leesFotoPijlen } from "@/lib/afstapping-fotos";
+import { geldigeFotoRotatie } from "@/lib/foto-rotatie";
 import { vereisGebruiker } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -22,12 +23,12 @@ export default async function FotodossierPagina({ searchParams }: { searchParams
       adres: true, afstappingsdatum: true, flow: true,
       fotos: {
         where: { categorie: "DOSSIER" },
-        select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },
+        select: { id: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true, rotatie: true },
         orderBy: [{ volgorde: "asc" }, { id: "asc" }],
       },
     },
   });
   if (!dossier) notFound();
   return <FotodossierFormulier key={id} dossierId={id} initieleBasis={{ adres: dossier.adres, datum: dossier.afstappingsdatum, flow: dossier.flow }}
-    initieleFotos={dossier.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [], pijlen: leesFotoPijlen(foto.pijlen) ?? [] }))} />;
+    initieleFotos={dossier.fotos.map((foto) => ({ ...foto, markeringen: leesFotoMarkeringen(foto.markeringen) ?? [], pijlen: leesFotoPijlen(foto.pijlen) ?? [], rotatie: geldigeFotoRotatie(foto.rotatie) ? foto.rotatie : 0 }))} />;
 }

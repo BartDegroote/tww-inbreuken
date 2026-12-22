@@ -22,6 +22,7 @@ import {
 } from "@/app/inspecties/actions";
 import AppBalk from "@/app/componenten/AppBalk";
 import FotoAnnotatieEditor from "@/app/inspecties/uitvoeren/FotoAnnotatieEditor";
+import InspectieFotoLijst from "@/app/inspecties/uitvoeren/InspectieFotoLijst";
 
 import type {
   EaoCodeOptie,
@@ -53,6 +54,8 @@ import {
   selecteerInbreukFotos,
 } from "@/lib/inspectie-limieten";
 import { sorteerInbreukenJuridisch } from "@/lib/juridische-sortering";
+import { isAfstappingFotobestand } from "@/lib/afstapping-fotos";
+import { bewaardeInspectieFotoPosities, verplaatsInspectieFoto } from "@/lib/inspectie-fotos";
 
 type WetgevingOptie = {
   id: string;
@@ -640,6 +643,29 @@ async function maakCompacteUpload(bestand: File): Promise<File> {
   } finally {
     bitmap.close();
   }
+}
+
+function bewaardeFotoInvoer(fotos: InspectieFoto[]) {
+  const bewaard = bewaardeInspectieFotoPosities(fotos);
+  return { bewaardeFotoIds: bewaard.map(({ id }) => id), bewaardeFotoPosities: bewaard.map(({ volgorde }) => volgorde) };
+}
+
+async function bewaarInspectieFotos(fotos: InspectieFoto[], endpoint: string) {
+  const opgeslagen: InspectieFoto[] = [];
+  for (const [volgorde, foto] of fotos.entries()) {
+    if (!foto.bestand) { opgeslagen.push(foto); continue; }
+    const formData = new FormData();
+    formData.set("foto", await maakCompacteUpload(foto.bestand));
+    formData.set("volgorde", String(volgorde));
+    if (foto.url) formData.set("fotoId", foto.id);
+    const response = await fetch(endpoint, { method: "POST", body: formData });
+    const resultaat = await response.json().catch(() => null);
+    if (!response.ok || !resultaat) {
+      throw new Error(resultaat?.fout ?? "Foto opslaan mislukt. Probeer opnieuw.");
+    }
+    opgeslagen.push(resultaat as InspectieFoto);
+  }
+  return opgeslagen;
 }
 
 function maakTijdelijkId(): string {
@@ -1390,9 +1416,7 @@ export default function InspectieUitvoerenClient({
       .map((opmerking) => ({
         id: opmerking.id,
         tekst: opmerking.tekst.trim(),
-        bewaardeFotoIds: opmerking.fotos
-          .filter((foto) => Boolean(foto.url))
-          .map((foto) => foto.id),
+        ...bewaardeFotoInvoer(opmerking.fotos),
       }))
       .filter((opmerking) => Boolean(opmerking.tekst));
   }
@@ -1507,11 +1531,9 @@ export default function InspectieUitvoerenClient({
 
   function behandelOpmerkingFotos(
     opmerkingId: string,
-    bestanden: FileList | null,
+    bestanden: File[],
   ) {
-    if (!bestanden) {
-      return;
-    }
+    if (!bestanden.length) return;
 
     const opmerking = andereOpmerkingen.find(
       (item) => item.id === opmerkingId,
@@ -1532,7 +1554,8 @@ export default function InspectieUitvoerenClient({
       return;
     }
 
-    const nieuweFotos = Array.from(bestanden)
+    const fotobestanden = bestanden.filter(isAfstappingFotobestand);
+    const nieuweFotos = fotobestanden
       .slice(0, beschikbarePlaatsen)
       .map((bestand) => ({
         id: maakTijdelijkId(),
@@ -1541,7 +1564,9 @@ export default function InspectieUitvoerenClient({
       }));
 
     setExportFout(
-      bestanden.length > beschikbarePlaatsen
+      fotobestanden.length !== bestanden.length
+        ? "Niet-ondersteunde bestanden zijn overgeslagen. Kies een foto, bijvoorbeeld JPG of PNG."
+        : fotobestanden.length > beschikbarePlaatsen
         ? `Er werden alleen ${beschikbarePlaatsen} foto${beschikbarePlaatsen === 1 ? "" : "’s"} toegevoegd.`
         : "",
     );
@@ -1559,6 +1584,11 @@ export default function InspectieUitvoerenClient({
           : item,
       ),
     );
+  }
+
+  function verplaatsOpmerkingFoto(opmerkingId: string, fotoId: string, doel: string) {
+    setAndereOpmerkingen((huidig) => huidig.map((opmerking) => opmerking.id === opmerkingId
+      ? { ...opmerking, fotos: verplaatsInspectieFoto(opmerking.fotos, fotoId, doel) } : opmerking));
   }
 
   function verwijderOpmerkingFoto(
@@ -1593,7 +1623,7 @@ export default function InspectieUitvoerenClient({
               fotos: opmerking.fotos.map((foto) =>
                 foto.id === fotoId
                   ? {
-                      id: maakTijdelijkId(),
+                      ...foto,
                       naam: bestand.name,
                       bestand,
                     }
@@ -1875,13 +1905,18 @@ export default function InspectieUitvoerenClient({
   }
 
   function behandelFotos(
-    bestanden: FileList | null,
+    bestanden: File[],
   ) {
-    if (!bestanden?.length) {
+    if (!bestanden.length) {
       return;
     }
 
-    const { toegevoegd, overgeslagen } = selecteerInbreukFotos(fotos.length, bestanden);
+    const gefilterd = bestanden.filter(isAfstappingFotobestand);
+    if (!gefilterd.length) {
+      setExportFout("Kies een ondersteunde foto, bijvoorbeeld JPG of PNG.");
+      return;
+    }
+    const { toegevoegd, overgeslagen } = selecteerInbreukFotos(fotos.length, gefilterd);
 
     if (!toegevoegd.length) {
       setExportFout(
@@ -1890,7 +1925,9 @@ export default function InspectieUitvoerenClient({
       return;
     }
 
-    if (overgeslagen) {
+    if (gefilterd.length !== bestanden.length) {
+      setExportFout("Niet-ondersteunde bestanden zijn overgeslagen. Kies een foto, bijvoorbeeld JPG of PNG.");
+    } else if (overgeslagen) {
       setExportFout(
         `Er werden alleen ${toegevoegd.length} foto${toegevoegd.length === 1 ? "" : "’s"} toegevoegd. Per inbreuk zijn maximaal ${MAX_FOTOS_PER_INBREUK} foto’s mogelijk.`,
       );
@@ -1922,7 +1959,7 @@ export default function InspectieUitvoerenClient({
       huidigeFotos.map((foto) =>
         foto.id === fotoId
           ? {
-              id: maakTijdelijkId(),
+              ...foto,
               naam: bestand.name,
               bestand,
             }
@@ -1973,9 +2010,7 @@ export default function InspectieUitvoerenClient({
             inbreuk.betrokkenVoorwerpCode,
           soortLetselCode:
             inbreuk.soortLetselCode,
-          bewaardeFotoIds: inbreuk.fotos
-            .filter((foto) => Boolean(foto.url))
-            .map((foto) => foto.id),
+          ...bewaardeFotoInvoer(inbreuk.fotos),
         }));
 
       await bewaarInspectie(
@@ -1989,37 +2024,10 @@ export default function InspectieUitvoerenClient({
       );
 
       const opgeslagen = await Promise.all(
-        gesorteerdeInbreuken.map(async (inbreuk) => {
-          const opgeslagenFotos: InspectieFoto[] = [];
-
-          for (const foto of inbreuk.fotos) {
-            if (!foto.bestand) {
-              opgeslagenFotos.push(foto);
-              continue;
-            }
-
-            const formData = new FormData();
-            formData.set(
-              "foto",
-              await maakCompacteUpload(foto.bestand),
-            );
-            const response = await fetch(
-              `/api/inspecties/${inspectieId}/inbreuken/${inbreuk.id}/fotos`,
-              { method: "POST", body: formData },
-            );
-
-            if (!response.ok) {
-              const resultaat = (await response.json()) as { fout?: string };
-              throw new Error(resultaat.fout ?? "Foto opslaan mislukt.");
-            }
-
-            opgeslagenFotos.push(
-              (await response.json()) as InspectieFoto,
-            );
-          }
-
-          return { ...inbreuk, fotos: opgeslagenFotos };
-        }),
+        gesorteerdeInbreuken.map(async (inbreuk) => ({
+          ...inbreuk,
+          fotos: await bewaarInspectieFotos(inbreuk.fotos, `/api/inspecties/${inspectieId}/inbreuken/${inbreuk.id}/fotos`),
+        })),
       );
 
       const opgeslagenAndereOpmerkingen =
@@ -2033,48 +2041,9 @@ export default function InspectieUitvoerenClient({
                 };
               }
 
-              const opgeslagenFotos: InspectieFoto[] = [];
-
-              for (const foto of opmerking.fotos) {
-                if (!foto.bestand) {
-                  opgeslagenFotos.push(foto);
-                  continue;
-                }
-
-                const formData = new FormData();
-                formData.set(
-                  "foto",
-                  await maakCompacteUpload(
-                    foto.bestand,
-                  ),
-                );
-                const response = await fetch(
-                  `/api/inspecties/${inspectieId}/opmerkingen/${opmerking.id}/fotos`,
-                  {
-                    method: "POST",
-                    body: formData,
-                  },
-                );
-
-                if (!response.ok) {
-                  const resultaat =
-                    (await response.json()) as {
-                      fout?: string;
-                    };
-                  throw new Error(
-                    resultaat.fout ??
-                      "Foto bij de opmerking opslaan mislukt.",
-                  );
-                }
-
-                opgeslagenFotos.push(
-                  (await response.json()) as InspectieFoto,
-                );
-              }
-
               return {
                 ...opmerking,
-                fotos: opgeslagenFotos,
+                fotos: await bewaarInspectieFotos(opmerking.fotos, `/api/inspecties/${inspectieId}/opmerkingen/${opmerking.id}/fotos`),
               };
             },
           ),
@@ -3471,98 +3440,13 @@ export default function InspectieUitvoerenClient({
                             />
                           </label>
 
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <input
-                              id={`opmerking-fotos-${opmerking.id}`}
-                              type="file"
-                              accept="image/*"
-                              multiple
-                              disabled={
-                                opmerking.fotos.length >=
-                                MAX_FOTOS_PER_OPMERKING
-                              }
-                              className="sr-only"
-                              onChange={(event) => {
-                                behandelOpmerkingFotos(
-                                  opmerking.id,
-                                  event.target.files,
-                                );
-                                event.target.value = "";
-                              }}
-                            />
-                            <label
-                              htmlFor={`opmerking-fotos-${opmerking.id}`}
-                              aria-disabled={
-                                opmerking.fotos.length >=
-                                MAX_FOTOS_PER_OPMERKING
-                              }
-                              className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition ${
-                                opmerking.fotos.length >=
-                                MAX_FOTOS_PER_OPMERKING
-                                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-                                  : "cursor-pointer border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100"
-                              }`}
-                            >
-                              <svg
-                                aria-hidden="true"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                className="h-4 w-4"
-                              >
-                                <path d="M4 7h3l1.5-2h7L17 7h3v12H4V7Z" />
-                                <circle cx="12" cy="13" r="3" />
-                              </svg>
-                              Foto toevoegen
-                            </label>
-                            <span className="text-xs text-slate-500">
-                              Maximaal {MAX_FOTOS_PER_OPMERKING}
-                            </span>
+                          <div className="mt-3">
+                            <InspectieFotoLijst fotos={opmerking.fotos} maximum={MAX_FOTOS_PER_OPMERKING}
+                              onToevoegen={(bestanden) => behandelOpmerkingFotos(opmerking.id, bestanden)}
+                              onVerplaats={(fotoId, doel) => verplaatsOpmerkingFoto(opmerking.id, fotoId, doel)}
+                              onBewerken={(foto) => setOpmerkingFotoOmAanTeDuiden({ opmerkingId: opmerking.id, foto })}
+                              onVerwijder={(fotoId) => verwijderOpmerkingFoto(opmerking.id, fotoId)} />
                           </div>
-
-                          {opmerking.fotos.length > 0 && (
-                            <ul className="mt-2 space-y-2">
-                              {opmerking.fotos.map((foto) => (
-                                <li
-                                  key={foto.id}
-                                  className="flex flex-col gap-2 rounded-lg border border-violet-100 bg-violet-50/50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
-                                >
-                                  <span className="min-w-0 break-all text-xs font-medium text-slate-700">
-                                    {foto.naam}
-                                  </span>
-                                  <span className="flex shrink-0 flex-wrap gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setOpmerkingFotoOmAanTeDuiden({
-                                          opmerkingId: opmerking.id,
-                                          foto,
-                                        })
-                                      }
-                                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100"
-                                    >
-                                      <span aria-hidden="true">↗</span>
-                                      Openen en aanduiden
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        verwijderOpmerkingFoto(
-                                          opmerking.id,
-                                          foto.id,
-                                        )
-                                      }
-                                      aria-label={`Verwijder foto ${foto.naam}`}
-                                      className="min-h-9 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50"
-                                    >
-                                      Verwijderen
-                                    </button>
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
                         </div>
 
                         <button
@@ -4026,13 +3910,14 @@ export default function InspectieUitvoerenClient({
 
                 <div
                   ref={bewerkFormulierRef}
+                  data-inspectie-foto-scroll
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="inbreuk-bewerken-titel"
                   tabIndex={-1}
                   className="fixed inset-x-0 bottom-0 z-50 max-h-[calc(100dvh-0.5rem)] min-w-0 overflow-y-auto overscroll-contain rounded-t-3xl border border-white bg-slate-50 p-4 shadow-[0_-18px_60px_rgba(15,23,42,0.28)] outline-none sm:inset-6 sm:mx-auto sm:max-h-[calc(100dvh-3rem)] sm:max-w-5xl sm:rounded-3xl sm:p-8"
                 >
-                  <div className="sticky -top-4 z-20 -mx-4 -mt-4 mb-6 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 py-4 shadow-sm backdrop-blur sm:-top-8 sm:-mx-8 sm:-mt-8 sm:px-8">
+                  <div data-inspectie-foto-kop className="sticky -top-4 z-20 -mx-4 -mt-4 mb-6 flex items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 py-4 shadow-sm backdrop-blur sm:-top-8 sm:-mx-8 sm:-mt-8 sm:px-8">
                     <div className="min-w-0">
                       <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">
                         Inspectie
@@ -4599,97 +4484,11 @@ export default function InspectieUitvoerenClient({
                   )}
 
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                    <div>
-                    <label
-                      htmlFor="fotos"
-                      className="block text-sm font-medium text-slate-700"
-                    >
-                      Foto’s bij deze inbreuk
-                    </label>
-
-                    <input
-                      id="fotos"
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      disabled={fotos.length >= MAX_FOTOS_PER_INBREUK}
-                      aria-describedby="inbreukfotos-hulp"
-                      onChange={(event) => {
-                        behandelFotos(event.currentTarget.files);
-                        event.currentTarget.value = "";
-                      }}
-                      className="mt-2 block min-w-0 max-w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-700 disabled:opacity-60"
-                    />
-
-                    <p aria-live="polite" className="mt-2 text-sm font-medium text-slate-700">
-                      {fotos.length} van {MAX_FOTOS_PER_INBREUK} foto’s toegevoegd
-                      {fotos.length >= MAX_FOTOS_PER_INBREUK ? " · Maximum bereikt." : "."}
-                    </p>
-
-                    {fotos.length > 0 && (
-                      <div className="mt-3 rounded-lg bg-slate-50 p-4">
-                        <p className="text-sm font-medium text-slate-700">
-                          Geselecteerde foto’s:
-                        </p>
-
-                        <ul className="mt-2 space-y-2 text-sm text-slate-600">
-                          {fotos.map(
-                            (foto, index) => (
-                              <li
-                                key={`${foto.id}-${index}`}
-                                className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                              >
-                                <span className="min-w-0 break-all">
-                                  {foto.naam}
-                                </span>
-                                <span className="flex shrink-0 items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setFotoOmAanTeDuiden(foto)
-                                    }
-                                    aria-label={`Open ${foto.naam} en plaats een pijl`}
-                                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100"
-                                  >
-                                    <svg
-                                      aria-hidden="true"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="2"
-                                      className="h-4 w-4"
-                                    >
-                                      <path
-                                        d="M19 5 8 16m0 0h7m-7 0V9"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                      />
-                                    </svg>
-                                    Openen en aanduiden
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      verwijderFoto(foto.id)
-                                    }
-                                    aria-label={`Verwijder foto ${foto.naam}`}
-                                    className="min-h-10 shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 hover:text-red-800"
-                                  >
-                                    Verwijderen
-                                  </button>
-                                </span>
-                              </li>
-                            ),
-                          )}
-                        </ul>
-                      </div>
-                    )}
-
-                    <p id="inbreukfotos-hulp" className="mt-2 text-sm text-slate-500">
-                      In het Word-verslag staan deze foto’s onder de vaststellingen,
-                      met maximaal twee foto’s per rij.
-                    </p>
-                    </div>
+                    <h3 className="mb-2 text-sm font-semibold text-slate-800">Foto’s bij deze inbreuk</h3>
+                    <InspectieFotoLijst fotos={fotos} maximum={MAX_FOTOS_PER_INBREUK}
+                      onToevoegen={behandelFotos} onVerplaats={(id, doel) => setFotos((huidig) => verplaatsInspectieFoto(huidig, id, doel))}
+                      onBewerken={setFotoOmAanTeDuiden} onVerwijder={verwijderFoto}
+                      hulp="In Word volgen de foto’s deze volgorde, met maximaal twee foto’s per rij." />
                   </section>
 
                   {exportFout && (

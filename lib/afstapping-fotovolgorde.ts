@@ -1,6 +1,7 @@
 import { Prisma } from "@/app/generated/prisma/client";
 
 import { FOTO_ID_PATROON, leesFotoMarkeringen, leesFotoPijlen, MAX_DOSSIERFOTOS, type AfstappingFoto } from "./afstapping-fotos";
+import { geldigeFotoRotatie } from "./foto-rotatie";
 
 export function geldigeFotovolgorde(ids: unknown): ids is string[] {
   return Array.isArray(ids) && ids.length <= MAX_DOSSIERFOTOS &&
@@ -25,13 +26,14 @@ export function voegFotovolgordeSamen<T extends { id: string }>(zichtbaar: strin
 export async function schrijfLosseFotovolgorde(transactie: Prisma.TransactionClient, afstappingId: string, ids: string[]): Promise<AfstappingFoto[]> {
   const bewaard = await transactie.afstappingFoto.findMany({
     where: { afstappingId, categorie: "DOSSIER" },
-    select: { id: true, volgorde: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true },
+    select: { id: true, volgorde: true, categorie: true, omschrijving: true, markeringen: true, pijlen: true, rotatie: true },
     orderBy: [{ volgorde: "asc" }, { id: "asc" }],
   });
   const samen = voegFotovolgordeSamen(ids, bewaard);
   await schrijfPosities(transactie, afstappingId, samen.ids, bewaard);
-  return samen.extra.map(({ id, categorie, omschrijving, markeringen, pijlen }) => ({
+  return samen.extra.map(({ id, categorie, omschrijving, markeringen, pijlen, rotatie }) => ({
     id, categorie, omschrijving, markeringen: leesFotoMarkeringen(markeringen) ?? [], pijlen: leesFotoPijlen(pijlen) ?? [],
+    ...(geldigeFotoRotatie(rotatie) && { rotatie }),
   }));
 }
 

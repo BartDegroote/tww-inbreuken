@@ -58,7 +58,7 @@ function exportfotos(fotos: FotoConcept[]): ExportFoto[] {
   return fotos.map((foto) => {
     const titel = foto.categorie === "DOSSIER" ? `Foto ${++volgnummer}` : ARBEIDSMIDDEL_FOTOS[foto.categorie];
     return {
-      categorie: foto.categorie, omschrijving: foto.omschrijving, markeringen: foto.markeringen, pijlen: foto.pijlen,
+      categorie: foto.categorie, omschrijving: foto.omschrijving, markeringen: foto.markeringen, pijlen: foto.pijlen, rotatie: foto.rotatie,
       laadBeeld: async () => {
         try { return await laadBeeld(foto); }
         catch { throw new Error(`${titel} kon niet worden ingelezen. Controleer het bestand en probeer opnieuw.`); }

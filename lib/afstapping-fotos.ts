@@ -1,3 +1,5 @@
+import type { FotoRotatie } from "./foto-rotatie";
+
 export const MAX_DOSSIERFOTOS = 50;
 export const MAX_FOTO_BYTES = 3_800_000;
 export const MAX_FOTO_OMSCHRIJVING = 1_000;
@@ -24,9 +26,10 @@ export type AfstappingFoto = {
   omschrijving: string;
   markeringen: FotoMarkering[];
   pijlen: FotoPijl[];
+  rotatie?: FotoRotatie;
 };
 
-export type AfstappingFotoWijziging = { id: string; omschrijving?: string; markeringen: FotoMarkering[]; pijlen?: FotoPijl[] };
+export type AfstappingFotoWijziging = { id: string; omschrijving?: string; markeringen: FotoMarkering[]; pijlen?: FotoPijl[]; rotatie?: FotoRotatie };
 export type FotoConcept = AfstappingFoto & { url: string; bestand?: File };
 
 export function bijschriftVeldId(fotoId: string): string {

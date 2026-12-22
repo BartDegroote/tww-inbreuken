@@ -117,7 +117,7 @@ export default async function InspectieUitvoerenPagina({
         ontmoetePersonen: true,
         andereOpmerkingen: true,
         andereOpmerkingFotos: {
-          orderBy: { aangemaaktOp: "asc" },
+          orderBy: [{ volgorde: { sort: "asc", nulls: "last" } }, { aangemaaktOp: "asc" }, { id: "asc" }],
           select: {
             id: true,
             naam: true,
@@ -156,7 +156,7 @@ export default async function InspectieUitvoerenPagina({
             betrokkenVoorwerpCode: true,
             soortLetselCode: true,
             fotos: {
-              orderBy: { aangemaaktOp: "asc" },
+              orderBy: [{ volgorde: { sort: "asc", nulls: "last" } }, { aangemaaktOp: "asc" }, { id: "asc" }],
               select: { id: true, naam: true },
             },
           },

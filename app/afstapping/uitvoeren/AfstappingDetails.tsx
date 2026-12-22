@@ -21,6 +21,7 @@ import {
 } from "@/lib/afstapping-omgeving";
 
 import FotodossierEditor from "@/app/componenten/fotodossier/FotodossierEditor";
+import type { FotoRotatie } from "@/lib/foto-rotatie";
 import { FotoAfbeelding, FotoDialoog, FotoKiezen, VerwijderFoto } from "@/app/componenten/fotodossier/FotoBediening";
 
 type Props = {
@@ -32,7 +33,7 @@ type Props = {
   onWijzig: (aanvulling: AfstappingAanvulling) => void;
   onVoegFotosToe: (bestanden: File[], categorie: AfstappingFotoCategorie) => void;
   onWijzigBijschrift: (id: string, omschrijving: string) => void;
-  onWijzigMarkeringen: (id: string, markeringen: FotoMarkering[], pijlen: FotoPijl[]) => void;
+  onWijzigMarkeringen: (id: string, markeringen: FotoMarkering[], pijlen: FotoPijl[], rotatie: FotoRotatie) => void;
   onVerwijderFoto: (id: string) => void;
   onVerplaatsFoto: (fotoId: string, doelId: string) => void;
 };
@@ -90,7 +91,7 @@ export default function AfstappingDetails({ adres, aanvulling, auditoraatNaamopt
                 </div>
                 {foto
                   ? <FotoAfbeelding foto={foto} titel={titel} onMarkeren={() => setTeMarkeren({ id: foto.id, titel })} />
-                  : <FotoKiezen titel={`${titel} kiezen`} onKies={(bestanden) => onVoegFotosToe(bestanden, categorie)} />}
+                  : <FotoKiezen titel={`${titel} kiezen`} slepen uitgeschakeld={!kanFotosToevoegen} onKies={(bestanden) => onVoegFotosToe(bestanden, categorie)} />}
               </div>
             );
           })}
@@ -191,8 +192,8 @@ export default function AfstappingDetails({ adres, aanvulling, auditoraatNaamopt
           foto={fotoInEditor}
           titel={teMarkeren.titel}
           onSluiten={() => setTeMarkeren(null)}
-          onToepassen={(markeringen, pijlen) => {
-            onWijzigMarkeringen(fotoInEditor.id, markeringen, pijlen);
+          onToepassen={(markeringen, pijlen, rotatie) => {
+            onWijzigMarkeringen(fotoInEditor.id, markeringen, pijlen, rotatie);
             setTeMarkeren(null);
           }}
         />
