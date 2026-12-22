@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import AppBalk from "@/app/componenten/AppBalk";
+import FlownummerVeld from "@/app/componenten/FlownummerVeld";
 import FotoAnnotatieEditor from "@/app/inspecties/uitvoeren/FotoAnnotatieEditor";
 import InspectieFotoLijst from "@/app/inspecties/uitvoeren/InspectieFotoLijst";
 import type { InspectieFoto } from "@/app/inspecties/uitvoeren/InspectieUitvoerenClient";
@@ -146,7 +147,7 @@ export default function SchrijvenFormulier({ jaar }: { jaar: string }) {
                   </div>
                 </div>
               </section>
-              <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)]">
+              <div className="grid items-start gap-3 sm:grid-cols-2">
                 <label className="grid min-w-0 gap-1.5 text-sm font-bold text-slate-900">Brieftype
                   <select value={gegevens.brieftype} onChange={(e) => wijzig("brieftype", e.target.value)}
                     className={veld} required>
@@ -155,22 +156,10 @@ export default function SchrijvenFormulier({ jaar }: { jaar: string }) {
                     ))}
                   </select>
                 </label>
-                <fieldset className="min-w-0">
-                  <legend className="text-sm font-bold text-slate-900">
-                    Ons kenmerk <span className="font-normal text-slate-500">(optioneel)</span>
-                  </legend>
-                  <div className="mt-1.5 grid max-w-64 grid-cols-[2.75rem_auto_4.5rem_auto_minmax(0,1fr)] items-center gap-1.5">
-                    <span className="grid min-h-11 place-items-center rounded-lg border border-slate-300 bg-slate-100 text-sm font-bold text-slate-700">02</span>
-                    <span aria-hidden="true" className="text-slate-400">/</span>
-                    <input id="schrijven-flowjaar" aria-label="Jaar van het flownummer" inputMode="numeric" maxLength={4}
-                      value={gegevens.flowJaar} onChange={(e) => wijzig("flowJaar", e.target.value.replace(/\D/g, "").slice(0, 4))}
-                      className={`${veld} text-center`} />
-                    <span aria-hidden="true" className="text-slate-400">/</span>
-                    <input aria-label="Volgnummer van het flownummer" inputMode="numeric" maxLength={MAX_FLOW_VOLGNUMMER_TEKENS} placeholder="123"
-                      value={gegevens.flowNummer} onChange={(e) => wijzig("flowNummer", e.target.value.replace(/\D/g, "").slice(0, MAX_FLOW_VOLGNUMMER_TEKENS))}
-                      className={veld} />
-                  </div>
-                </fieldset>
+                <FlownummerVeld label="Ons kenmerk" jaarId="schrijven-flowjaar" nummerId="schrijven-flownummer"
+                  jaar={gegevens.flowJaar} standaardJaar={jaar} nummer={gegevens.flowNummer}
+                  maxVolgnummerLengte={MAX_FLOW_VOLGNUMMER_TEKENS}
+                  onJaar={(waarde) => wijzig("flowJaar", waarde)} onNummer={(waarde) => wijzig("flowNummer", waarde)} />
               </div>
               <label className="grid gap-1.5 text-sm font-bold text-slate-900">Onderwerp
                 <input id="schrijven-onderwerp" value={gegevens.onderwerp} onChange={(e) => wijzig("onderwerp", e.target.value)}

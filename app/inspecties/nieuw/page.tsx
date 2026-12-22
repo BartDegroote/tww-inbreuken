@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import AppBalk from "@/app/componenten/AppBalk";
+import FlownummerVeld from "@/app/componenten/FlownummerVeld";
 import { maakInspectie } from "@/app/inspecties/actions";
 
 const HUIDIG_JAAR = String(new Date().getFullYear());
@@ -128,56 +129,9 @@ export default function NieuweInspectie() {
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Flow
-              </label>
-
-              <div className="mt-2 flex items-center gap-2">
-                <div className="flex min-h-12 items-center rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 font-semibold text-slate-700">
-                  02
-                </div>
-
-                <span className="text-slate-500">/</span>
-
-                <input
-                  id="flowJaar"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="2026"
-                  maxLength={4}
-                  pattern="[0-9]{4}"
-                  title="Geef een jaar van vier cijfers in."
-                  value={flowJaar}
-                  onChange={(event) =>
-                    setFlowJaar(event.target.value.replace(/\D/g, ""))
-                  }
-                  required
-                  className="min-h-12 w-24 rounded-xl border border-slate-300 px-3 py-3 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100 sm:w-28 sm:px-4"
-                />
-
-                <span className="text-slate-500">/</span>
-
-                <input
-                  id="flowNummer"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="123"
-                  pattern="[0-9]+"
-                  title="Geef alleen cijfers in."
-                  value={flowNummer}
-                  onChange={(event) =>
-                    setFlowNummer(event.target.value.replace(/\D/g, ""))
-                  }
-                  required
-                  className="min-h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-3 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100 sm:px-4"
-                />
-              </div>
-
-              <p className="mt-2 text-sm text-slate-500">
-                Het huidige jaar is vooraf ingevuld. Voorbeeld: 02/{HUIDIG_JAAR}/123
-              </p>
-            </div>
+            <FlownummerVeld label="Flow" jaarId="flowJaar" nummerId="flowNummer" verplicht
+              jaar={flowJaar} standaardJaar={HUIDIG_JAAR} nummer={flowNummer}
+              onJaar={setFlowJaar} onNummer={setFlowNummer} />
 
             {fout && (
               <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
