@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { PDFDocument, PDFName, PDFPage } from "pdf-lib";
 
-import { maakSchrijvenBestandsnaam, normaliseerSchrijven } from "../lib/opstellen-schrijven";
+import { maakSchrijvenBestandsnaam, normaliseerSchrijven, schrijvenDatum, schrijvenKenmerk } from "../lib/opstellen-schrijven";
 import { maakSchrijvenPdfBuffer } from "../lib/schrijven-pdf";
 
 const brief = {
@@ -18,13 +18,14 @@ const brief = {
 const hoofding = await readFile("public/sjablonen/516-afstapping-hoofding.png");
 const bron = await readFile("public/sjablonen/105-roken-sjabloon.pdf");
 const testmap = process.env.TWW_SCHRIJVEN_TESTMAP;
+const opgemaaktOp = new Date("2026-12-31T23:15:00Z");
 
 test("Een brief bevat een vet onderwerp, het adresblok en een ondertekening maar geen 105-inhoud", async (t) => {
   const origineel = PDFPage.prototype.drawText;
   const tekenTekst = t.mock.method(PDFPage.prototype, "drawText", function (this: PDFPage, ...args: Parameters<typeof origineel>) {
     return origineel.apply(this, args);
   });
-  const bytes = await maakSchrijvenPdfBuffer(hoofding, bron, brief);
+  const bytes = await maakSchrijvenPdfBuffer(hoofding, bron, brief, opgemaaktOp);
   const paginas = await PDFDocument.load(bytes);
   assert.equal(paginas.getPageCount(), 1);
   assert.equal(paginas.catalog.get(PDFName.of("AcroForm")), undefined);
@@ -38,9 +39,34 @@ test("Een brief bevat een vet onderwerp, het adresblok en een ondertekening maar
   assert.match(onderwerp?.font?.name ?? "", /bold/i);
   const laatsteTekst = getekend.map(([tekst]) => tekst).join(" ");
   assert.match(laatsteTekst, /Bart Degroote, Sociaal inspecteur/);
+  assert.match(laatsteTekst, /Gent, 01\/01\/2027/);
+  assert.doesNotMatch(laatsteTekst, /Ons kenmerk/);
   assert.doesNotMatch(laatsteTekst, /rookverbod|Schriftelijke waarschuwing|Nummerplaat|\*\*\*/i);
   assert.equal(maakSchrijvenBestandsnaam(brief), `${brief.onderwerp} - ${brief.onderneming}.pdf`);
   if (testmap) await writeFile(join(testmap, "testbrief.pdf"), bytes);
+});
+
+test("Ons kenmerk heeft het 105-formaat en staat naast de automatische Brusselse datum", async (t) => {
+  const origineel = PDFPage.prototype.drawText;
+  const tekenTekst = t.mock.method(PDFPage.prototype, "drawText", function (this: PDFPage, ...args: Parameters<typeof origineel>) {
+    return origineel.apply(this, args);
+  });
+  assert.equal(schrijvenKenmerk("2026", ""), "");
+  assert.equal(schrijvenKenmerk("", ""), "");
+  assert.equal(schrijvenKenmerk("2026", "000042"), "02/2026/000042");
+  assert.throws(() => schrijvenKenmerk("206", "42"), /Ons kenmerk/);
+  assert.throws(() => schrijvenKenmerk("2026", "123456789"), /Ons kenmerk/);
+  assert.equal(schrijvenDatum(new Date("2026-12-31T22:59:00Z")), "31/12/2026");
+  const flow = schrijvenKenmerk("2026", "000042");
+  const bytes = await maakSchrijvenPdfBuffer(hoofding, bron, { ...brief, flow }, opgemaaktOp);
+  const getekend = tekenTekst.mock.calls.map(({ arguments: args }) => args);
+  const [, kenmerk] = getekend.find(([tekst]) => tekst === "Ons kenmerk:")!;
+  const [, referentie] = getekend.find(([tekst]) => tekst === flow)!;
+  const [, datum] = getekend.find(([tekst]) => tekst === "01/01/2027")!;
+  assert.equal(kenmerk?.x, referentie?.x);
+  assert.equal(referentie?.y, datum?.y);
+  assert.ok(datum!.x! > kenmerk!.x!);
+  if (testmap) await writeFile(join(testmap, "testbrief-kenmerk.pdf"), bytes);
 });
 
 test("Een lange brief loopt door en eindigt met één ondertekening op de laatste pagina", async (t) => {

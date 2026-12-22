@@ -1,3 +1,5 @@
+import { MAX_FLOW_VOLGNUMMER_TEKENS } from "./roken-concept";
+
 export const SCHRIJVEN_AFZENDER = { naam: "Bart Degroote", titel: "Sociaal inspecteur" } as const;
 
 export const SCHRIJVEN_MAX_LENGTES = {
@@ -8,7 +10,24 @@ export const SCHRIJVEN_MAX_LENGTES = {
   inhoud: 15_000,
 };
 
-export type SchrijvenGegevens = Record<keyof typeof SCHRIJVEN_MAX_LENGTES, string>;
+export type SchrijvenGegevens = Record<keyof typeof SCHRIJVEN_MAX_LENGTES, string> & { flow?: string };
+
+const brusselseDatum = new Intl.DateTimeFormat("nl-BE", {
+  timeZone: "Europe/Brussels", day: "2-digit", month: "2-digit", year: "numeric",
+});
+
+export function schrijvenDatum(datum = new Date()): string {
+  const delen = brusselseDatum.formatToParts(datum);
+  return ["day", "month", "year"].map((type) => delen.find((deel) => deel.type === type)?.value).join("/");
+}
+
+export function schrijvenKenmerk(jaar: string, volgnummer: string): string {
+  if (!volgnummer) return "";
+  if (!/^\d{4}$/.test(jaar) || !/^\d+$/.test(volgnummer) || volgnummer.length > MAX_FLOW_VOLGNUMMER_TEKENS) {
+    throw new Error("Vul bij Ons kenmerk een jaartal met vier cijfers en een geldig volgnummer in, of laat het volgnummer leeg.");
+  }
+  return `02/${jaar}/${volgnummer}`;
+}
 
 export function normaliseerSchrijven(gegevens: SchrijvenGegevens): SchrijvenGegevens {
   return {
@@ -17,6 +36,7 @@ export function normaliseerSchrijven(gegevens: SchrijvenGegevens): SchrijvenGege
     adres: schoon(gegevens.adres, true),
     onderwerp: schoon(gegevens.onderwerp),
     inhoud: schoon(gegevens.inhoud, true),
+    flow: gegevens.flow?.trim(),
   };
 }
 

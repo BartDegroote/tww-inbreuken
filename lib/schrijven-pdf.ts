@@ -1,7 +1,7 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
 import { AFSTAPPING_PDF_HOOFDING_PAD } from "./afstapping-pdf-export";
-import { maakSchrijvenBestandsnaam, normaliseerSchrijven, SCHRIJVEN_AFZENDER, type SchrijvenGegevens } from "./opstellen-schrijven";
+import { maakSchrijvenBestandsnaam, normaliseerSchrijven, SCHRIJVEN_AFZENDER, schrijvenDatum, type SchrijvenGegevens } from "./opstellen-schrijven";
 import { controleerRokenPdfSjabloonIntegriteit, haalIngebedLettertypeOp, ROKEN_PDF_SJABLOON_PAD } from "./roken-pdf-export";
 
 const BREEDTE = 595.28;
@@ -38,6 +38,7 @@ function regels(tekst: string, font: PDFFont, grootte: number): string[] {
 
 export async function maakSchrijvenPdfBuffer(
   hoofding: ArrayBuffer | Uint8Array, letterbron: ArrayBuffer | Uint8Array, invoer: SchrijvenGegevens,
+  opgemaaktOp = new Date(),
 ): Promise<Uint8Array> {
   const gegevens = normaliseerSchrijven(invoer);
   if (!gegevens.onderneming || !gegevens.adres || !gegevens.onderwerp || !gegevens.inhoud) {
@@ -83,7 +84,15 @@ export async function maakSchrijvenPdfBuffer(
     tekenRegel(pagina, regel, cursor);
     cursor -= REGEL;
   }
-  cursor -= 24;
+  // Zoals op de 105-brief: metadata boven Betreft, met de datum rechts.
+  const kenmerkY = Math.min(HOOGTE - 252, cursor - 9);
+  const metadata = (x: number, label: string, waarde: string) => {
+    pagina.drawText(label, { x, y: kenmerkY, font: normaal, size: 8 });
+    pagina.drawText(waarde, { x, y: kenmerkY - 12, font: normaal, size: 8 });
+  };
+  if (gegevens.flow) metadata(354, "Ons kenmerk:", gegevens.flow);
+  metadata(489, "Gent,", schrijvenDatum(opgemaaktOp));
+  cursor = kenmerkY - 37;
   for (const regel of onderwerpregels) {
     tekenRegel(pagina, regel, cursor, vet, 11);
     cursor -= REGEL;
